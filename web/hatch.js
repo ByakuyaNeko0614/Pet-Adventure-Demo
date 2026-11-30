@@ -21,9 +21,10 @@ Repository.startPage(() => {
   }
 
   function currentStats(pet) {
-    return [['體力', Math.floor(pet.condition.stamina), pet.maxStamina, 'stamina'],
-      ['膽量', Math.floor(pet.condition.courage), pet.maxCourage, 'courage'],
-      ['耐心', Math.floor(pet.condition.patience), pet.patience, 'patience'],
+    const live = Rules.condition(pet, new Date().toISOString(), pet.away);
+    return [['體力', Math.floor(live.stamina), pet.maxStamina, 'stamina'],
+      ['膽量', Math.floor(live.courage), pet.maxCourage, 'courage'],
+      ['耐心', Math.floor(live.patience), pet.patience, 'patience'],
       ...(pet.level === Rules.maxLevel ? [] : [['經驗', pet.exp, Rules.expNeeded(pet.level), 'xp']])];
   }
 
@@ -57,7 +58,7 @@ Repository.startPage(() => {
   function render(data) {
     PetHome.sync(data, (op, input) => app.commit(op, input));
     const nursery = byId('go-to-hatch');
-    nursery.href = Repository.isSheets ? '?page=nursery' : 'nursery.html';
+    nursery.href = UI.route('nursery');
     nursery.textContent = data.pets.some(pet => pet.needsName) ? '幫剛破殼的夥伴取名' :
       data.egg ? '查看孵化中的蛋' : data.hatched === 0 ? '免費孵化第一位夥伴' : '前往孵化室';
     byId('pet-count').textContent = `${data.pets.length} / ${Rules.maxPets}`;
@@ -113,22 +114,24 @@ Repository.startPage(() => {
     ];
     const edit = node('input');
     edit.value = pet.name;
-    edit.maxLength = 40;
+    edit.maxLength = 20;
     edit.setAttribute('aria-label', '新的寵物名稱');
     const saveName = button('儲存名字', () => app.commit('rename', { petId: pet.id, name: edit.value }), { disabled: app.busy });
     const remove = button('放生夥伴', () => {
       if (confirm(`要放生「${pet.name}」嗎？牠會離開家園，已完成的冒險紀錄會保留。`)) app.commit('deletePet', { petId: pet.id });
     }, { className: 'text-button danger', disabled: app.busy || data.pets.length <= 1 || pet.away });
     const target = node('a', 'button', '前往迷宮 ↗');
-    target.href = Repository.isSheets ? '?page=adventure' : 'adventure.html';
+    target.href = UI.route('adventure');
     const training = node('a', '', '到背包培養');
-    training.href = Repository.isSheets ? '?page=shop' : 'shop.html';
+    training.href = UI.route('shop');
+    const roomInfo = Rules.rooms[pet.room || 'cottage'];
     details.replaceChildren(
       node('div', 'pet-profile', node('div', 'avatar pet-art ' + pet.species),
         node('div', 'profile-name', node('h3', '', pet.name),
           node('p', 'muted', type.name + ' · ', explain(personality.name, personalityTips[pet.personality], 'personality'),
             ` · Lv. ${pet.level}`)),
-        node('span', 'pill', '出戰中')),
+        node('span', pet.away ? 'pill live' : 'pill',
+          pet.away ? '🧭 探險中' : `${roomInfo?.icon || '☀'} ${roomInfo?.name || '暖陽小屋'}`)),
       node('p', 'personality-note', routeSummary(pet, personality)),
       node('p', 'fine-print', node('strong', '', '種族能力 · ' + type.ability.name), '　' + type.ability.text),
       node('div', 'traits', traits),
@@ -142,6 +145,7 @@ Repository.startPage(() => {
   }
 
   const app = UI.client(render);
+  setInterval(() => { if (!document.hidden && app.data && !app.busy) render(app.data); }, 5000);
   setInterval(() => { if (!document.hidden && !app.busy) app.load(true).catch(() => {}); }, Repository.isSheets ? 30000 : 15000);
   app.load().catch(error => UI.message(error.message, true));
 });

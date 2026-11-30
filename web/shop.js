@@ -29,7 +29,7 @@ Repository.startPage(() => {
     panel.hidden = !item || !data.inventory[selectedItem];
     if (panel.hidden) return;
     const available = data.pets.filter(pet => !pet.away);
-    if (!available.some(pet => pet.id === targetId)) targetId = '';
+    if (!available.some(pet => pet.id === targetId)) targetId = available.length === 1 ? available[0].id : '';
     UI.options(target, [['', '請選擇一位夥伴'], ...available.map(pet => [pet.id, `${pet.name} · Lv. ${pet.level} ${Rules.species[pet.species].name}`])], targetId);
     target.disabled = app.busy || !available.length;
     byId('bag-use-title').textContent = `${item.icon} 使用${item.name}`;
@@ -48,18 +48,23 @@ Repository.startPage(() => {
   }
 
   function render(data) {
-    byId('shop-coins').textContent = '◉ ' + data.coins;
+    byId('shop-coins').textContent = '🪙 ' + data.coins;
     const entries = Object.entries(Rules.items);
     byId('catalog').replaceChildren(...entries.filter(([, item]) => item.type !== 'souvenir').map(([id, item]) => {
-      const buy = button(`◉ ${item.price} · 購買`, async () => {
+      const buy = button(`🪙 ${item.price} · 購買`, async () => {
         const now = performance.now();
         if (lastPurchase?.id === id && now - lastPurchase.time < 400) return;
         lastPurchase = { id, time: now };
         const result = await app.commit('buy', { itemId: id });
         if (result.ok) UI.message(`已購買${item.name} ×1。`);
       }, { disabled: app.busy || data.coins < item.price || data.inventory[id] >= Rules.maxItems });
-      return node('article', 'item-card', node('span', 'item-icon ' + item.type, item.icon),
-        node('span', 'pill', item.type === 'adventure' ? '探索補給' : '夥伴養成'), node('h3', '', item.name),
+      const badge = item.type === 'adventure' ? '🌿 探索補給' : item.type === 'recovery' ? '🍪 日常點心' : '✨ 天賦培養';
+      const ownedCount = data.inventory[id] || 0;
+      return node('article', 'item-card',
+        node('div', 'item-card-head', node('span', 'item-icon ' + item.type, item.icon),
+          node('div', 'item-card-badges', node('span', 'pill', badge),
+            ownedCount ? node('span', 'pill owned-pill', `背包 ×${ownedCount}`) : null)),
+        node('h3', '', item.name),
         node('p', 'muted', item.text), buy);
     }));
     const owned = entries.filter(([id]) => data.inventory[id] > 0);
@@ -67,7 +72,8 @@ Repository.startPage(() => {
       const use = button('使用', () => {
         if (selectedItem !== id) bagResult('');
         selectedItem = id;
-        targetId = '';
+        const available = data.pets.filter(pet => !pet.away);
+        if (available.length !== 1) targetId = '';
         renderUse();
         if (target.disabled) byId('cancel-use').focus(); else target.focus();
       }, { disabled: app.busy });

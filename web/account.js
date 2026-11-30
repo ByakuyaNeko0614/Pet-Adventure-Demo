@@ -11,15 +11,20 @@ var Account = (() => {
   document.body.classList.add('account-locked');
   document.body.insertAdjacentHTML('afterbegin', `  <section class="account-gate" id="account-gate" aria-labelledby="account-title">
     <div class="account-card">
-      <span class="brand-icon" aria-hidden="true">✦</span>
-      <h1 id="account-title">寵物尋寶</h1>
-      <p>登入後，回到你自己的寵物窩。</p>
+      <div class="account-head">
+        <span class="brand-icon" aria-hidden="true">🏡</span>
+        <div>
+          <span class="eyebrow">霧谷暖陽小屋 · 雲端存檔</span>
+          <h1 id="account-title">寵物尋寶</h1>
+        </div>
+      </div>
+      <p>登入後，就能回到溫暖的小屋與夥伴相見。</p>
       <form id="account-form" hidden>
         <label for="account-username">帳號名稱</label>
         <input id="account-username" autocomplete="username" maxlength="24" required>
         <label for="account-password">密碼</label>
         <input id="account-password" type="password" autocomplete="current-password" minlength="3" maxlength="256" required aria-describedby="account-password-help">
-        <small id="account-password-help">至少 3 個字元。</small>
+        <small id="account-password-help">請使用 3–128 個字元的遊戲專用密碼。</small>
         <button class="button" id="account-submit" type="submit">登入</button>
         <button id="account-mode" type="button">第一次來？建立帳號</button>
       </form>
@@ -35,7 +40,9 @@ var Account = (() => {
   const primary = document.getElementById('account-submit');
   const switchMode = document.getElementById('account-mode');
   const returnLink = document.getElementById('account-return');
-  returnLink.href = location.href;
+  returnLink.href = pages
+    ? location.href
+    : new URL('?page=' + (document.body.dataset.page || 'hatch'), document.baseURI).href;
   let token = '', details = null, player = null, busy = false, registering = false;
   const pendingPages = [];
   const sessionDuration = 7 * 24 * 60 * 60 * 1000;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f5ec">
+  <meta name="theme-color" content="#fbf4e6">
   <title>迷宮探索｜寵物尋寶</title>
   <link rel="stylesheet" href="web/style.css">
 </head>
@@ -11,14 +11,21 @@
   <header id="site-header"></header>
   <main class="shell">
     <div id="notice" role="status" aria-live="polite" hidden></div>
-    <div class="page-title"><div><span class="eyebrow"><span class="pin"></span> 霧谷探險隊　/　02</span><h1>迷宮探索</h1><p>觀察夥伴的狀態，在關鍵時刻引導牠。</p></div><span class="title-icon" aria-hidden="true">🧭</span></div>
+    <div class="page-title">
+      <div>
+        <span class="eyebrow"><span class="pin"></span> 🧭 霧谷探險日誌</span>
+        <h1>迷宮探索</h1>
+        <p>觀察夥伴的體力、膽量與心情，在關鍵路口輕輕為牠引路。</p>
+      </div>
+      <span class="title-icon" aria-hidden="true">🧭</span>
+    </div>
     <section class="panel setup">
-      <details id="setup-details" open><summary>探索設定與新冒險</summary>
+      <details id="setup-details" open><summary>🧭 探索設定與新冒險</summary>
       <form id="adventure-form">
         <div class="setup-row">
           <label>出戰夥伴<select id="pet-select" required></select></label>
           <label>迷宮難度<select id="difficulty" aria-describedby="difficulty-note"><option value="easy">Easy · 簡單</option><option value="normal">Normal · 普通</option><option value="hard">Hard · 困難</option><option value="expert">Expert · 極限</option></select></label>
-          <button id="start" class="button" disabled>開始探索 <span aria-hidden="true">↗</span></button>
+          <button id="start" class="button cta-warm" disabled>開始探索 <span aria-hidden="true">↗</span></button>
         </div>
         <section id="departure-status" class="departure-status" aria-label="出戰夥伴目前狀態" hidden>
           <div id="departure-resources" class="trail-resources"></div>
@@ -29,7 +36,7 @@
         <p class="muted fine-print">夥伴會自行決定累積寶箱或前往出口，你也能強制更改目標。送達後可收手或繼續冒險；之後失敗，已送達獎勵保留 50%，身上的寶箱失去。</p>
         <label class="mission-select"><span id="mission-label">本場委託</span><select id="mission"><option value="lantern">帶螢火燈回家 · 尋找遺跡，把紀念品帶回小屋</option><option value="courier">限步快遞 · 快速送達第一箱</option><option value="collector">寶箱獵人 · 送達兩箱</option><option value="careful">平安回家 · 保存資源送達</option></select></label>
         <details id="seeds"><summary>種子與地圖管理</summary>
-          <label><input type="checkbox" id="fixed-seed">固定地圖（取消勾選時，每次出發都隨機生成新地圖）</label>
+          <label class="checkbox-line"><input type="checkbox" id="fixed-seed">固定地圖（取消勾選時，每次出發都隨機生成新地圖）</label>
           <div class="seed-row"><label>地圖 Seed<input id="map-seed" placeholder="留空隨機" maxlength="48"></label><label>決策 Seed<input id="decision-seed" placeholder="留空隨機" maxlength="48"></label></div>
           <p id="current-seeds" class="muted fine-print seed-note" hidden></p>
           <div class="map-library">
@@ -42,8 +49,9 @@
     </section>
     <div class="exploration">
       <div class="game-toolbar">
-        <span>空白鍵 暫停／繼續 · 方向鍵 指路 · N 單步</span>
+        <span class="toolbar-hint">空白鍵 暫停／繼續 · 方向鍵 指路 · N 單步</span>
         <div class="actions">
+          <div class="actions" id="play-controls"><button type="button" id="toggle" disabled>繼續</button><button type="button" id="step" disabled>單步</button></div>
           <span id="step-count" class="pill">0 步</span>
           <span id="run-status" class="pill">待出發</span>
           <button type="button" id="sound-toggle" aria-pressed="false">開啟聲音</button>
@@ -58,9 +66,6 @@
         </div>
       </section>
       <section class="plan-panel" id="live-plan" aria-label="探索操作與事件">
-        <div class="section-head">
-          <div class="actions" id="play-controls"><button type="button" id="toggle" disabled>繼續</button><button type="button" id="step" disabled>單步</button></div>
-        </div>
         <div id="plan-body" hidden></div>
         <div class="trail-notes">
           <p id="trail-cargo" class="trail-cargo" hidden></p>
@@ -78,7 +83,7 @@
       </section>
     </div>
     <section class="panel result-panel" id="result" hidden aria-live="polite"></section>
-    <details class="trail-journal"><summary>事件與冒險紀錄</summary>
+    <details class="trail-journal"><summary>📜 事件與冒險紀錄</summary>
     <div class="hatch-layout lower-layout">
       <section class="panel"><div class="section-kicker">ACTIVITY</div><h2>探索事件</h2><ol id="event-log" class="events"><li class="muted">目前還沒有事件。</li></ol></section>
       <section class="panel"><div class="section-kicker">JOURNAL</div><h2>冒險紀錄</h2><div id="history" class="history"></div></section>
@@ -86,7 +91,7 @@
     <details class="trail-analysis"><summary>夥伴與決策詳細資料</summary><section class="panel" id="run-pet"></section><section class="panel" id="decision" hidden></section></details>
     </details>
   </main>
-  <footer class="shell footer"><span>霧谷探險隊 · 寵物尋寶</span><span>FIELD NOTES / VOL. 01</span></footer>
+  <footer class="shell footer"><span>🏡 霧谷暖陽小屋 · 寵物尋寶</span><span>帶著勇氣與零食，一起走過霧谷</span></footer>
   <script defer src="web/pages-bridge.js"></script>
   <script defer src="web/account.js"></script>
   <script defer src="core/rules.js"></script>

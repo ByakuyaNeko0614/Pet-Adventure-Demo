@@ -30,16 +30,23 @@ Repository.startPage(() => {
     form.hidden = !pending;
     byId('save-new-name').disabled = app.busy;
     byId('incubation-note').hidden = Boolean(pet) || (starter && !egg);
-    byId('nursery-home').textContent = pet && !pending ? '帶夥伴回家' : '返回寵物窩';
+    const homeLink = byId('nursery-home');
+    homeLink.textContent = pet && !pending ? '🏡 帶夥伴回家' : '← 返回寵物窩';
+    homeLink.className = pet && !pending ? 'button' : 'button-soft';
     if (egg) byId('egg-name').textContent = egg.name ? egg.name + '的蛋' : '第 ' + (data.hatched + 1) + ' 顆蛋';
     if (pet && shownPet !== pet.id + pet.name + Boolean(pending)) {
       shownPet = pet.id + pet.name + Boolean(pending);
       const iv = pet.iv;
-      byId('pet-reveal').replaceChildren(node('div', 'home-sprite nursery-pet sprite-' + pet.species),
-        node('h2', '', pending ? `一隻${Rules.species[pet.species].name}破殼了！` : `${pet.name}，歡迎回家！`),
-        node('p', '', Rules.personalities[pet.personality].name),
-        node('p', 'fine-print', Object.entries(Rules.ivLabels).map(([key, label]) => `${label} ${iv[key]}`).join(' · ') +
-          `（個體值共 ${Object.values(iv).reduce((sum, value) => sum + value, 0)}）`));
+      const type = Rules.species[pet.species];
+      const personality = Rules.personalities[pet.personality];
+      byId('pet-reveal').replaceChildren(
+        node('div', 'home-sprite nursery-pet sprite-' + pet.species),
+        node('h2', '', pending ? `一隻${type.name}破殼了！` : `${pet.name}，歡迎回家！`),
+        node('p', 'reveal-personality', node('span', 'pill', personality.name), ' ', personality.text),
+        node('p', 'fine-print reveal-ability', node('strong', '', `種族能力 · ${type.ability.name}`), '：' + type.ability.text),
+        node('p', 'fine-print muted', Object.entries(Rules.ivLabels).map(([key, label]) => `${label} ${iv[key]}`).join(' · ') +
+          `（個體值共 ${Object.values(iv).reduce((sum, value) => sum + value, 0)}）`)
+      );
     }
     updateEgg();
   }
@@ -62,7 +69,7 @@ Repository.startPage(() => {
   }
 
   const app = UI.client(render);
-  byId('nursery-home').href = Repository.isSheets ? '?page=hatch' : 'hatch.html';
+  byId('nursery-home').href = UI.route('hatch');
   byId('hatch-button').addEventListener('click', async () => {
     const starter = app.data.hatched === 0;
     const result = await app.commit('incubate', {});

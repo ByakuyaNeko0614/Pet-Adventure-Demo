@@ -99,8 +99,20 @@ Repository.startPage(() => {
     paintBall();
     const empty = byId('home-empty');
     empty.hidden = !unlocked || residents.some(pet => !pet.away);
-    empty.textContent = residents.length ? '這間房的夥伴正在探險。' :
-      data.pets.length ? '這間房還沒有住客。到有寵物的房間選一隻夥伴，就能幫牠搬過來。' : '小屋還空著。先孵化第一位夥伴吧！';
+    if (!empty.hidden) {
+      if (!data.pets.length) {
+        const hatchLink = node('a', 'button', '🥚 免費孵化第一位夥伴');
+        hatchLink.href = UI.route('nursery');
+        empty.replaceChildren(
+          node('strong', '', '小屋裡還靜悄悄的。'),
+          node('span', 'fine-print muted', '去孵化窩領取你的第一顆免費蛋，讓第一位夥伴住進暖陽小屋吧。'),
+          hatchLink
+        );
+      } else {
+        empty.textContent = residents.length ? '這間房的夥伴正在霧谷探險，晚點就會回來。'
+          : '這間房還沒有住客。到有寵物的房間點一隻夥伴，就能幫牠搬過來。';
+      }
+    }
     byId('home-firefly-lamp').hidden = room !== 'cottage' || !data.inventory.fireflyLamp;
   }
 
@@ -162,7 +174,8 @@ Repository.startPage(() => {
   function sync(next, handler) {
     data = next; commit = handler;
     const focus = data.pets.find(pet => pet.id === data.selected);
-    if (!room || (lastSelected !== undefined && data.selected !== lastSelected && focus)) {
+    if (!room || (lastSelected === undefined && !data.rooms.includes(room)) ||
+        (lastSelected !== undefined && data.selected !== lastSelected && focus)) {
       room = focus?.room || 'cottage';
       selected = focus?.id;
       lastHitCount = balls[room].hits;
@@ -184,7 +197,7 @@ Repository.startPage(() => {
     const origin = data.history.find(entry => entry.items?.fireflyLamp);
     lamp.dataset.story = origin ? `${origin.petName} 帶回的螢火燈 · ${new Date(origin.finishedAt).toLocaleDateString('zh-TW')}`
       : '從螢火遺跡帶回的紀念品。';
-    byId('home-adventure').href = Repository.isSheets ? '?page=adventure' : 'adventure.html';
+    byId('home-adventure').href = UI.route('adventure');
     renderRoom();
     paintStatus();
   }

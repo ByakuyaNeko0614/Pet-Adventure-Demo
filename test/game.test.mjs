@@ -1363,6 +1363,44 @@ test('Sheets 以測試替身驗證登入、玩家隔離、舊存檔及原子結�
   assert.throws(() => read(signedIn.token), /重新登入/);
 });
 
+test('Accounts 連續成功登入不會觸發個人失敗鎖定，連續失敗 8 次仍會鎖定', () => {
+  const accounts = [];
+  const cache = new Map();
+  let clock = Date.parse(time);
+  const context = vm.createContext({
+    Sheets: {
+      Spreadsheets: {
+        Values: {
+          get: () => ({ values: plain(accounts) }),
+          append: ({ values }) => { accounts.push(plain(values[0])); },
+          update: ({ values }, _id, range) => { accounts[Number(/^Accounts!A(\d+):/.exec(range)[1]) - 1] = plain(values[0]); }
+        }
+      }
+    },
+    Utilities: { getUuid: randomUUID },
+    Date: testDate(() => clock),
+    AccountCrypto: {
+      digest: value => createHash('sha256').update(value).digest('hex'),
+      passwordHash: (password, salt, iterations) => pbkdf2Sync(password, salt, iterations, 32, 'sha256').toString('hex')
+    },
+    CacheService: { getScriptCache: () => ({ get: key => cache.get(key), put: (key, value) => cache.set(key, value) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'sheet' }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }
+  });
+  const api = vm.runInContext(core + '\n' + ['SheetsStore', 'Accounts'].map(name => source(`gas/${name}.gs`)).join('\n') +
+    '\n({ accountApi, ACCOUNT_FIELDS })', context);
+  accounts.push(plain(api.ACCOUNT_FIELDS));
+  api.accountApi('register', { username: '測試玩家', password: 'good-password' });
+  for (let i = 0; i < 10; i++) {
+    const res = api.accountApi('login', { username: '測試玩家', password: 'good-password' });
+    assert.ok(res.token);
+  }
+  for (let i = 0; i < 8; i++) {
+    assert.throws(() => api.accountApi('login', { username: '測試玩家', password: 'wrong-password' }), /帳號或密碼錯誤/);
+  }
+  assert.throws(() => api.accountApi('login', { username: '測試玩家', password: 'good-password' }), /操作太頻繁/);
+});
+
 test('版本 5 有可重現的隨機改道，仍接近目標且不來回振盪', () => {
   let detours = 0;
   for (let index = 0; index < 20; index++) {

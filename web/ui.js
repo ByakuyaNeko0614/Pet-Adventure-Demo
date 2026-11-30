@@ -25,11 +25,13 @@ var UI = (() => {
     element.classList.toggle('error', error);
   }
 
+  const route = name => Repository.isLegacy ? '?page=' + name : name + '.html';
+  const formatNumber = (value, digits = 1) => Number(Number(value).toFixed(digits));
+
   function header(data) {
-    const brand = node('a', 'brand', node('span', 'brand-icon', '✦'), node('span', '', '寵物尋寶', node('small', '', 'PET TREASURE ADVENTURE')));
-    const route = name => Repository.isLegacy ? '?page=' + name : name + '.html';
+    const brand = node('a', 'brand', node('span', 'brand-icon', '🐾'), node('span', '', '寵物尋寶', node('small', '', '霧谷暖陽小屋')));
     brand.href = route('hatch');
-    const links = Object.entries({ hatch: '寵物窩', nursery: '孵化室', adventure: '迷宮探索', shop: '商店與背包' });
+    const links = Object.entries({ hatch: '🏡 寵物窩', nursery: '🥚 孵化室', adventure: '🧭 迷宮探索', shop: '🧺 補給小舖' });
     const nav = node('nav', 'nav', links.map(([key, label]) => {
       const anchor = node('a', '', label);
       anchor.href = route(key);
@@ -37,8 +39,8 @@ var UI = (() => {
       return anchor;
     }));
     nav.setAttribute('aria-label', '主導覽');
-    const status = node('div', 'header-status', node('span', 'mode', Repository.isSheets ? 'SHEETS MODE' : 'DEMO MODE'),
-      node('span', 'pill wallet', '◉ ' + (data?.coins ?? '—')));
+    const status = node('div', 'header-status', node('span', 'mode', Repository.isSheets ? '☁ 雲端存檔' : '📖 本機試玩'),
+      node('span', 'pill wallet', '🪙 ' + (data?.coins ?? '—')));
     if (Repository.isSheets && Account.player) {
       const signOut = button('登出', async () => {
         signOut.disabled = true;
@@ -122,5 +124,5 @@ var UI = (() => {
     if (odds.chance === 100) return '保底：本次一定成功';
     return `成功率 ${odds.chance}% · 建議 Lv. ${odds.level}` + (odds.misses ? ` · 保底進度 ${odds.misses}/3` : '');
   }
-  return { byId, node, button, message, meter, options, client, accuracy, trainingNote };
+  return { byId, node, button, message, meter, options, client, accuracy, trainingNote, route, formatNumber };
 })();

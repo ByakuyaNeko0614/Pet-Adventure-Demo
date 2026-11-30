@@ -137,6 +137,7 @@ var Store = (() => {
   // 客戶端傳的是整段動作。前綴必須跟已保存的進度相同，才能繼續追加。
   function replayProgress(ticket, actions) {
     const prior = ticket.progress || [];
+    if (actions !== undefined && !Array.isArray(actions)) throw new Error('無效的操作紀錄。');
     actions = actions || prior;
     if (JSON.stringify(actions.slice(0, prior.length)) !== JSON.stringify(prior)) throw new Error('冒險已有較新的進度，請重新載入。');
     return Adventure.replay(ticket, actions);
@@ -260,6 +261,12 @@ var Store = (() => {
         if (item.type === 'capacity') {
           value = trainIv(data, pet, input.itemId, item, time, id);
         } else if (['adventure', 'recovery'].includes(item.type)) {
+          if (item.type === 'adventure' && data.active?.bag?.[input.itemId]) {
+            const reserved = data.active.bag[input.itemId] || 0;
+            if ((data.inventory[input.itemId] || 0) - reserved <= 0) {
+              throw new Error('這份補給已裝入探險行囊，等夥伴回來或另購後再使用。');
+            }
+          }
           const cap = item.stat === 'patience' ? pet.patience : pet[item.stat === 'stamina' ? 'maxStamina' : 'maxCourage'];
           const current = Rules.condition(pet, time);
           if (current[item.stat] >= cap) throw new Error('這項狀態已恢復滿了。');
@@ -271,8 +278,9 @@ var Store = (() => {
       // 平常同步只提交探索進度與目前狀態，補給在結算或放棄時扣除，獎勵由結算發放。
       case 'progress': {
         if (data.active?.id !== input.id) throw new Error('這場冒險已失效。');
+        if (!Array.isArray(input.actions)) throw new Error('無效的操作紀錄。');
         const state = replayProgress(data.active, input.actions);
-        data.active.progress = input.actions;
+        data.active.progress = state.actions;
         saveCondition(find(data.pets, data.active.pet.id, '寵物'), state, time);
         break;
       }
@@ -298,7 +306,10 @@ var Store = (() => {
         if (data.active?.id !== input.id) throw new Error('這場冒險已失效。');
         {
           const state = replayProgress(data.active, input.actions);
-          for (const [key, quantity] of Object.entries(state.used)) changeQuantity(data, key, -quantity);
+          for (const [key, quantity] of Object.entries(state.used)) {
+            const deduct = Math.min(quantity, data.inventory[key] || 0);
+            if (deduct > 0) changeQuantity(data, key, -deduct);
+          }
           saveCondition(find(data.pets, data.active.pet.id, '寵物'), state, time);
         }
         data.active = null;

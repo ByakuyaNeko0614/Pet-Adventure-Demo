@@ -316,7 +316,7 @@ Repository.startPage(() => {
         const maximum = item.stat === 'stamina' ? state.ticket.pet.maxStamina : state.ticket.pet.maxCourage;
         const key = id === 'tonic' ? 'Q' : 'E';
         if (quantity > 0) items.append(keyButton(key, `${item.icon} ${item.name} ×${quantity}`,
-          () => perform(() => Adventure.useItem(state, id)), { disabled: state[item.stat] === maximum }));
+          () => perform(() => Adventure.useItem(state, id)), { disabled: state[item.stat] >= maximum - 1e-6 }));
       }
       items.append(button('放棄本場', abandon, { className: 'text-button danger' }));
     }
@@ -335,8 +335,8 @@ Repository.startPage(() => {
       node('div', 'pet-profile', node('div', 'avatar pet-art ' + pet.species),
         node('div', 'profile-name', node('h2', '', pet.name), node('p', 'muted', `${personality.name} · Lv. ${pet.level}`)),
         node('span', 'pill mood', Rules.moods[state.mood.key].name)),
-      meter('體力', state.stamina, pet.maxStamina, 'stamina'),
-      meter('膽量', state.courage, pet.maxCourage, 'courage'),
+      meter('體力', UI.formatNumber(state.stamina), pet.maxStamina, 'stamina'),
+      meter('膽量', UI.formatNumber(state.courage), pet.maxCourage, 'courage'),
       node('div', 'traits', node('span', 'pill', `耐心 ${Number(state.patience.toFixed(1))} / ${pet.patience}`),
         node('span', 'pill', `${state.ticket.rulesVersion >= 4 ? '最短搬運' : 'BFS 最少'} ${state.map.shortest} 步`)));
   }
@@ -449,19 +449,37 @@ Repository.startPage(() => {
   function resultCard(log, showRetry = false) {
     const inventory = Object.entries(log.items).map(([id, quantity]) => `${Rules.items[id].name} ×${quantity}`).join('、') || '—';
     const stats = [
-      ['移動 / BFS 最少', `${log.steps} / ${log.shortest} 步`], ['體力 / 膽量消耗', `${log.spentStamina} / ${log.spentCourage}`],
+      ['移動 / BFS 最少', `${log.steps} / ${log.shortest} 步`], ['體力 / 膽量消耗', `${UI.formatNumber(log.spentStamina)} / ${UI.formatNumber(log.spentCourage)}`],
       ['指路', `${log.interventions} 次`],
       ...(log.attempts ? [['歷史猜測正確率', `${log.correct} / ${log.attempts} · ${UI.accuracy(log.correct, log.attempts)}`]] : []),
-      ['隨機改道', `${log.explorations} 次`], ['獎勵', `◉ ${log.coins} 金幣 · ${log.exp} EXP`], ['取得道具', inventory]
+      ['隨機改道', `${log.explorations} 次`], ['獎勵', `🪙 ${log.coins} 金幣 · ${log.exp} EXP`], ['取得道具', inventory]
     ];
+    let quickActions = null;
+    if (playback) {
+      quickActions = node('div', 'actions result-actions',
+        button('結束重播', () => { setRun(null); setup.open = true; }, { className: 'button-soft' }));
+    } else if (saved) {
+      const homeLink = node('a', 'button-soft', '🏡 回寵物窩休息');
+      homeLink.href = UI.route('hatch');
+      const shopLink = node('a', 'button-soft', '🧺 去補給小舖');
+      shopLink.href = UI.route('shop');
+      quickActions = node('div', 'actions result-actions',
+        button('🧭 準備下一場探險', () => {
+          setup.open = true;
+          setup.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          byId('start').focus();
+        }, { className: 'button' }),
+        homeLink,
+        shopLink);
+    }
     return [
-      node('div', 'section-kicker', playback ? 'REPLAY' : saved ? 'EXPEDITION COMPLETE / 已存檔' : 'EXPEDITION COMPLETE / 待存檔'),
+      node('div', 'section-kicker', playback ? 'REPLAY · 紀錄重播' : saved ? 'EXPEDITION COMPLETE · 已存檔' : 'EXPEDITION COMPLETE · 待存檔'),
       node('h2', '', log.result === 'success' ? log.ticket?.rulesVersion >= 4 ? '✦ 寶箱送達，安全撤離！' : '✦ 找到寶藏！' : '探索結束'),
       node('p', 'muted', `${log.petName} · ${Rules.personalities[log.personality].name} · ${Rules.difficulties[log.difficulty].name}`),
       log.failure ? node('p', 'failure-reason', log.failure) : null,
       node('p', '', log.summary),
       node('dl', 'result-grid', stats.map(([label, value]) => node('div', '', node('dt', '', label), node('dd', '', value)))),
-      showRetry ? button(saving ? '存檔中…' : '重試結算', settle, { className: 'button', disabled: saving }) : null
+      showRetry ? button(saving ? '存檔中…' : '重試結算', settle, { className: 'button', disabled: saving }) : quickActions
     ].filter(Boolean);
   }
 
@@ -498,7 +516,8 @@ Repository.startPage(() => {
     if (contract) {
       const mission = Rules.missions[contract.id];
       const complete = state.ticket.rulesVersion >= 4 ? Boolean(state.deliveryBonus) : state.status === 'success' && contract.complete;
-      missionPanel.textContent = `${complete ? '✦ 委託完成' : mission.name} · ${contract.progress}`;
+      const progressText = contract.progress.replace(/\d+\.\d{3,}/g, match => UI.formatNumber(match, 1));
+      missionPanel.textContent = `${complete ? '✦ 委託完成' : mission.name} · ${progressText}`;
     }
     renderLanternTrail();
     renderDecision(next);
@@ -788,8 +807,9 @@ Repository.startPage(() => {
   document.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input,select,textarea,[contenteditable]')) return;
     const key = event.key.toLowerCase();
-    let control = /^[0-3beq]$/.test(key) ? document.querySelector(`[data-shortcut="${key}"]:not(:disabled)`) : null;
-    if (control?.closest('[hidden]')) control = null;
+    let control = /^[0-3beq]$/.test(key)
+      ? [...document.querySelectorAll(`[data-shortcut="${key}"]:not(:disabled)`)].find(el => !el.closest('[hidden]')) || null
+      : null;
     if (key === 'n') control = byId('step');
     if (event.code === 'Space' && !event.target.closest('button,summary')) control = byId('toggle');
     if (control && !control.disabled) {

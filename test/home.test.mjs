@@ -113,3 +113,47 @@ test('補給恢復目前值，能力果只加上限；出門期間禁止在家�
  assert.equal(pet.maxStamina,cap+4);assert.equal(pet.condition.stamina,17);
  send(data,'begin',{petId:pet.id,difficulty:'easy'});assert.throws(()=>send(data,'care',{petId:pet.id,itemId:'tea'}),/探索中/);
 });
+
+test('探索同步拒絕非陣列 actions 且不覆寫進度；行囊預留補給不可重複使用，放棄時安全扣減', () => {
+  const data = setup();
+  send(data, 'rename', { petId: data.pets[0].id, name: '栗子' });
+  data.coins = 100;
+  const egg = send(data, 'incubate', {}, new Date(Date.parse(now) - 120000).toISOString()).value;
+  send(data, 'hatch', { id: egg.id });
+  const [firstPet, secondPet] = data.pets;
+  secondPet.condition = { stamina: 1, courage: 1, patience: 1, at: now };
+
+  const ticket = send(data, 'begin', { petId: firstPet.id, difficulty: 'easy' }).value;
+  const state = Adventure.create(ticket);
+  Adventure.execute(state, Adventure.prepare(state));
+  send(data, 'progress', { id: ticket.id, actions: state.actions });
+  assert.throws(() => send(data, 'progress', { id: ticket.id }), /無效的操作紀錄/);
+  assert.equal(data.active.progress.length, 1);
+
+  assert.throws(() => send(data, 'care', { petId: secondPet.id, itemId: 'tonic' }), /探險行囊/);
+  data.inventory.tonic = 2;
+  send(data, 'care', { petId: secondPet.id, itemId: 'tonic' });
+  assert.equal(data.inventory.tonic, 1);
+
+  Adventure.useItem(state, 'tonic');
+  delete data.inventory.tonic;
+  send(data, 'abandon', { id: ticket.id, actions: state.actions });
+  assert.equal(data.active, null);
+  assert.equal(data.inventory.tonic, undefined);
+});
+
+test('UI.route 在 demo 與 pages 模式使用 .html，僅 legacy sheets 使用 ?page=', () => {
+  const uiSource = readFileSync(new URL('../web/ui.js', import.meta.url), 'utf8');
+  for (const [isLegacy, expected] of [[false, 'nursery.html'], [true, '?page=nursery']]) {
+    const stub = {
+      Repository: { isLegacy, isSheets: isLegacy },
+      document: {
+        body: { dataset: { page: 'hatch' } },
+        getElementById: () => ({ replaceChildren() {} }),
+        createElement: () => ({ append() {}, setAttribute() {}, addEventListener() {} })
+      }
+    };
+    const UI = vm.runInNewContext(uiSource + ';UI', stub);
+    assert.equal(UI.route('nursery'), expected);
+  }
+});

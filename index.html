@@ -3,56 +3,131 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="孵化你的第一位夥伴，帶牠走進霧谷尋寶。">
-  <meta name="theme-color" content="#223c30">
-  <title>寵物尋寶｜Pet Adventure Demo</title>
+  <meta name="description" content="在暖陽小屋孵化你的第一位夥伴，陪牠生活、養成，再走進霧谷尋寶。">
+  <meta name="theme-color" content="#fbf4e6">
+  <title>寵物尋寶｜霧谷暖陽小屋</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, "Microsoft JhengHei", sans-serif;
-      color: #263b31;
-      background: #e7e8d8;
+      font-family: system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif;
+      color: #4a3525;
+      background: #faf3e4;
     }
     main {
       min-height: 100svh;
       display: grid;
       align-items: center;
-      padding: clamp(1rem, 7vw, 6rem);
-      background: linear-gradient(90deg, #142b21b3, #142b2129),
-        #43624e url("web/assets/cozy-cottage-v2.jpg") center / cover no-repeat;
+      padding: clamp(1.25rem, 6vw, 5.5rem);
+      background:
+        linear-gradient(105deg, rgba(66, 42, 23, 0.56) 0%, rgba(78, 52, 30, 0.22) 55%, rgba(255, 240, 210, 0.08) 100%),
+        #cfa97a url("web/assets/cozy-cottage-v2.jpg") center / cover no-repeat;
     }
     .entry {
-      width: min(100%, 31rem);
-      padding: clamp(1.6rem, 5vw, 3rem);
-      border: 1px solid #e2dcca;
-      border-radius: 1.375rem;
-      background: #fffdf4;
-      box-shadow: 0 1.4rem 3rem #17291e4a;
+      width: min(100%, 33.5rem);
+      padding: clamp(1.75rem, 5vw, 3rem);
+      border: 1px solid #ead8bc;
+      border-radius: 28px;
+      background: rgba(255, 251, 242, 0.94);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 24px 56px rgba(74, 48, 24, 0.28), 0 4px 14px rgba(74, 48, 24, 0.12);
     }
-    h1 { margin: 0; font-size: clamp(2.3rem, 8vw, 4.5rem); line-height: 1.1; }
-    p { margin: 1rem 0 1.4rem; line-height: 1.7; }
-    a {
-      display: inline-block;
-      padding: .78rem 1.45rem;
-      border-radius: .65rem;
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      padding: .3rem .78rem;
+      border-radius: 999px;
+      background: #f5e5cb;
+      color: #7c5130;
+      font-size: .82rem;
       font-weight: 700;
-      background: #244c3d;
-      color: #fffdf4;
-      text-decoration: none;
+      letter-spacing: .04em;
     }
-    a:hover { background: #19382d; }
-    a:focus-visible { outline: 3px solid #986719; outline-offset: 4px; }
-    .note { margin: .85rem 0 0; color: #556457; font-size: .9rem; }
+    h1 {
+      margin: .85rem 0 0;
+      font-family: "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif;
+      font-size: clamp(2.4rem, 7vw, 4rem);
+      line-height: 1.12;
+      color: #543722;
+      letter-spacing: .04em;
+    }
+    p {
+      margin: .95rem 0 1.35rem;
+      line-height: 1.75;
+      color: #6a503a;
+      font-size: 1rem;
+    }
+    .companions {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      margin: 0 0 1.5rem;
+      flex-wrap: wrap;
+    }
+    .companion-badge {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2px solid #ecd6b4;
+      background-color: #fff6e5;
+      background-image: url("web/assets/cozy-pets.webp");
+      background-size: 400% 400%;
+      background-repeat: no-repeat;
+      box-shadow: 0 4px 10px rgba(102, 68, 36, 0.14);
+    }
+    .companion-badge.fox { background-position: 0 0; }
+    .companion-badge.cat { background-position: 0 33.333333%; }
+    .companion-badge.rabbit { background-position: 0 66.666667%; }
+    .companion-badge.dragon { background-position: 0 100%; }
+    .companion-caption {
+      font-size: .84rem;
+      color: #7d6249;
+      font-weight: 600;
+    }
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      gap: .55rem;
+      padding: .88rem 1.65rem;
+      border-radius: 14px;
+      font-weight: 750;
+      font-size: 1.02rem;
+      background: linear-gradient(180deg, #cf8350, #b86c3b);
+      color: #fffdf8;
+      text-decoration: none;
+      box-shadow: 0 8px 18px rgba(168, 92, 46, 0.28);
+      transition: transform .15s ease, filter .15s ease;
+    }
+    .cta:hover { transform: translateY(-1px); filter: brightness(1.04); }
+    .cta:focus-visible { outline: 3px solid #986719; outline-offset: 4px; }
+    .note {
+      margin: 1rem 0 0;
+      color: #7b624b;
+      font-size: .88rem;
+      line-height: 1.55;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cta { transition: none; }
+      .cta:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
   <main>
     <section class="entry" aria-labelledby="title">
+      <span class="eyebrow">🏡 霧谷暖陽小屋 · 寵物養成與尋寶</span>
       <h1 id="title">寵物尋寶</h1>
-      <p>孵化你的第一位夥伴，帶牠走進霧谷尋寶。</p>
-      <a href="hatch.html">開始遊戲</a>
-      <p class="note">進入後可註冊，或登入接續你的存檔。</p>
+      <p>在暖陽灑落的小屋裡孵化你的第一位夥伴，陪牠吃飯、打盹、玩毛線球，再一起踏進霧谷尋找寶藏。</p>
+      <div class="companions" aria-hidden="true">
+        <span class="companion-badge fox" title="狐狸"></span>
+        <span class="companion-badge cat" title="貓"></span>
+        <span class="companion-badge rabbit" title="兔子"></span>
+        <span class="companion-badge dragon" title="小龍"></span>
+        <span class="companion-caption">四種暖心夥伴正等著與你相遇</span>
+      </div>
+      <a class="cta" href="hatch.html">推開小屋的門 <span aria-hidden="true">→</span></a>
+      <p class="note">進入後可建立專屬帳號，或登入接續你的雲端存檔。</p>
     </section>
   </main>
 </body>

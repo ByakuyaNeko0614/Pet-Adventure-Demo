@@ -65,18 +65,29 @@ function authenticated_(token) {
   return { accounts, index, row, hash, sessions };
 }
 
+function loginFailureKey_(key) {
+  const bucket = Math.floor(Math.floor(Date.now() / 60000) / 10);
+  return 'accounts:login:' + bucket + ':' + sessionHash_(key);
+}
+
 function countAttempt_(method, key) {
   const cache = CacheService.getScriptCache();
   const minute = Math.floor(Date.now() / 60000);
   const global = 'accounts:' + method + ':' + minute;
-  const personal = 'accounts:login:' + Math.floor(minute / 10) + ':' + sessionHash_(key);
+  const personal = loginFailureKey_(key);
   const total = Number(cache.get(global) || 0);
   const attempts = Number(cache.get(personal) || 0);
   if (total >= (method === 'register' ? 20 : 60) || (method === 'login' && attempts >= 8)) {
     throw new Error('操作太頻繁，請稍後再試。');
   }
   cache.put(global, String(total + 1), 60);
-  if (method === 'login') cache.put(personal, String(attempts + 1), 600);
+}
+
+function recordLoginFailure_(key) {
+  const cache = CacheService.getScriptCache();
+  const personal = loginFailureKey_(key);
+  const attempts = Number(cache.get(personal) || 0);
+  cache.put(personal, String(attempts + 1), 600);
 }
 
 function sameHash_(a, b) {
@@ -112,7 +123,10 @@ function accountApi(method, payload) {
   const salt = existing?.[3] || uuidBytes_();
   const iterations = existing?.[5] || PASSWORD_ITERATIONS;
   const hash = AccountCrypto.passwordHash(password, salt, iterations);
-  if (method === 'login' && (!existing || !sameHash_(hash, existing[4]))) throw new Error('帳號或密碼錯誤。');
+  if (method === 'login' && (!existing || !sameHash_(hash, existing[4]))) {
+    withGameLock_(() => recordLoginFailure_(key));
+    throw new Error('帳號或密碼錯誤。');
+  }
   return withGameLock_(() => {
     const accounts = readAccounts_();
     const index = accounts.rows.findIndex(row => row[2] === key);
