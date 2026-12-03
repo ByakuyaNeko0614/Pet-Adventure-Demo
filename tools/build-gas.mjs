@@ -10,7 +10,8 @@ const write = (path, content) => writeFile(new URL(path, output), content, 'utf8
 await mkdir(output, { recursive: true });
 const shared = ['rules', 'maze', 'decision', 'adventure', 'store'];
 const scripts = await Promise.all(shared.map(name => read(`core/${name}.js`)));
-await write('Core.gs', scripts.join('\n\n'));
+const coreSource = scripts.join('\n\n');
+await write('Core.gs', coreSource);
 await Promise.all(['Code.gs', 'Accounts.gs', 'SheetsStore.gs', 'Bridge.html', 'appsscript.json'].map(name =>
   copyFile(new URL(`gas/${name}`, root), new URL(name, output))));
 
@@ -28,7 +29,8 @@ const crypto = await build({
   minify: true, write: false
 });
 const license = await read('node_modules/@noble/hashes/LICENSE');
-await write('AccountCrypto.gs', '/*\n' + license.trim() + '\n*/\n' + crypto.outputFiles[0].text);
+const accountCryptoSource = '/*\n' + license.trim() + '\n*/\n' + crypto.outputFiles[0].text;
+await write('AccountCrypto.gs', accountCryptoSource);
 
 const dataUrl = async (asset, mime) => 'data:' + mime + ';base64,' +
   (await readFile(new URL('web/assets/' + asset, root))).toString('base64');
@@ -62,4 +64,15 @@ for (const [page, name] of [['hatch', 'Hatch'], ['nursery', 'Nursery'], ['advent
   html = html.replace('</body>', () => `<script>\n${accountScript}\nAccount.start();\n</script>\n</body>`);
   await write(name + '.html', html);
 }
-console.log('Apps Script 匯入檔已建立於 dist/gas/');
+
+const [codeSource, sheetsStoreSource, accountsSource] = await Promise.all([
+  read('gas/Code.gs'),
+  read('gas/SheetsStore.gs'),
+  read('gas/Accounts.gs')
+]);
+await writeFile(
+  new URL('dist/程式碼.gs', root),
+  [codeSource, coreSource, sheetsStoreSource, accountsSource, accountCryptoSource].join('\n\n'),
+  'utf8'
+);
+console.log('Apps Script 匯入檔已建立於 dist/gas/ 與 dist/程式碼.gs');
