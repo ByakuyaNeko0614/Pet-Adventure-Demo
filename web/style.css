@@ -982,8 +982,6 @@ body.exploring[data-page="adventure"] #notice:not(.error) { margin: .25rem 0; pa
   font: 750 .68rem/1.25 ui-monospace, monospace;
 }
 
-.tile.blocked-cell { background-image: repeating-linear-gradient(45deg, #f3d78c 0 5px, #6b4934 5px 10px); background-size: auto; }
-.tile.blocked-cell::after { content: '⛔'; position: absolute; inset: 0; display: grid; place-items: center; }
 .tile.lantern-site::before, .tile.bridge-site::before {
   position: absolute;
   inset: 0;
@@ -1004,22 +1002,22 @@ body.exploring[data-page="adventure"] #notice:not(.error) { margin: .25rem 0; pa
 .tile.swamp, .swatch.swamp { background-position: 33.3333% 50%; }
 .tile.wall, .swatch.wall { background-position: 66.6667% 50%; }
 .tile.spring, .swatch.spring { background-position: 100% 50%; }
-.tile.chest, .swatch.chest, .tile.treasure { background-position: 0 100%; }
+.tile.chest, .swatch.chest { background-position: 0 100%; }
 .tile.exit, .swatch.exit { background-image: url('assets/woodland-atlas.webp'); background-size: 400% 300%; background-position: 33.3333% 100%; box-shadow: inset 0 0 0 2px #eaca78; }
 .tile.start, .swatch.start { background-position: 100% 100%; }
 
-:is(.tile:not(.blocked-cell), .swatch):is(.ground, .swamp, .forest, .spring) {
+:is(.tile, .swatch):is(.ground, .swamp, .forest, .spring) {
   background-image: url('assets/clear-terrain.webp');
   background-size: 200% 200%;
 }
-:is(.tile:not(.blocked-cell), .swatch).ground {
+:is(.tile, .swatch).ground {
   background-position: 0 0;
   background-color: #d4d9b3;
   background-blend-mode: luminosity;
 }
-:is(.tile:not(.blocked-cell), .swatch).swamp { background-position: 100% 0; }
-:is(.tile:not(.blocked-cell), .swatch).forest { background-position: 0 100%; }
-:is(.tile:not(.blocked-cell), .swatch).spring { background-position: 100% 100%; }
+:is(.tile, .swatch).swamp { background-position: 100% 0; }
+:is(.tile, .swatch).forest { background-position: 0 100%; }
+:is(.tile, .swatch).spring { background-position: 100% 100%; }
 
 .pet-art { background-image: url('assets/woodland-atlas.webp'); background-size: 400% 300%; background-repeat: no-repeat; background-color: #aebf91; }
 .pet-art.fox { background-position: 0 0; }

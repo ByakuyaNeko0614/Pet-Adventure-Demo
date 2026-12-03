@@ -33,7 +33,7 @@ function readGameRows_() {
 const PLAYER_COLUMN = { Players: 0, Pets: 1, Maps: 9, Inventory: 0, AdventureLogs: 1 };
 
 function playerOf_(table, row) {
-  return row[PLAYER_COLUMN[table]] || (table === 'Maps' ? 'owner' : '');
+  return row[PLAYER_COLUMN[table]] || '';
 }
 
 function playerRows_(rows, playerId) {
@@ -88,7 +88,7 @@ function encodeRows_(data, previous, time, playerId) {
       pet.level, pet.exp, pet.maxStamina, pet.maxCourage, pet.patience, JSON.stringify({ mood: pet.mood, condition: pet.condition,
         iv: pet.iv, needsName: pet.needsName, room: pet.room, trainingMisses: pet.trainingMisses }), pet.hatchSeed, pet.createdAt, pet.updatedAt]),
     Maps: data.maps.map(map => [map.id, map.seed, map.difficulty, map.size,
-      JSON.stringify(map.rulesVersion ? {cells: map.cells, rulesVersion: map.rulesVersion} : map.cells), map.start,
+      JSON.stringify(map.cells), map.start,
       map.treasure, map.shortest, map.createdAt, playerId]),
     Inventory: Object.keys(Rules.items).filter(id => data.inventory[id]).map(id => {
       const prior = previous.Inventory.find(row => row[1] === id);

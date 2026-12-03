@@ -54,11 +54,11 @@ var Maze = (() => {
     return distances;
   }
 
-  function generate(seed, difficulty, rulesVersion = Rules.version) {
-    if (!Rules.own(Rules.difficulties, difficulty) || (difficulty === 'expert' && rulesVersion < 11)) throw new Error('無效的難度。');
-    const size = rulesVersion >= 7 ? Rules.wideSize : Rules.size;
-    const rows = rulesVersion >= 7 ? 8 : size;
-    const config = Rules.difficultyFor(difficulty, rulesVersion);
+  function generate(seed, difficulty) {
+    if (!Rules.own(Rules.difficulties, difficulty)) throw new Error('無效的難度。');
+    const size = Rules.columns;
+    const rows = Rules.rows;
+    const config = Rules.difficulties[difficulty];
     const random = Rules.seeded('map', seed, difficulty);
     const cells = Array.from({ length: size * rows }, () => {
       const roll = random();
@@ -69,10 +69,9 @@ var Maze = (() => {
     });
     const start = Math.floor(random() * 3);
     const treasure = cells.length - 1 - Math.floor(random() * 3);
-    const layoutVersion = Rules.mapVersion(difficulty, rulesVersion);
-    const map = { seed, difficulty, size, start, treasure, cells, ...(layoutVersion ? { rulesVersion: layoutVersion } : {}) };
+    const map = { seed, difficulty, size, start, treasure, cells };
 
-    // 先打通起點到寶藏的路，再保留種子決定的岔路與地形。
+    // 先打通起點到東南角主出口的路，再保留種子決定的岔路與地形。
     let x = start;
     let y = 0;
     const endX = treasure % size;
@@ -90,23 +89,21 @@ var Maze = (() => {
     const boundary = index => index < size || index >= size * (rows - 1) ||
       index % size === 0 || index % size === size - 1;
     const exits = [treasure];
-    if (rulesVersion >= 8) {
-      // Reserve the exits before distributing resources. The carved route
-      // guarantees eligible interior cells if the far boundary is sparse.
-      const eligible = cells.flatMap((_, index) =>
-        index !== treasure && Number.isFinite(distances[index]) && distances[index] >= config.minExit
-          ? [index] : []);
-      const edge = eligible.filter(boundary);
-      const fromExit = bfs(map, treasure);
-      const candidates = edge.length ? edge : eligible;
-      candidates.sort((a, b) => fromExit[b] - fromExit[a] || a - b);
-      exits.push(candidates[0]);
-      for (const exit of exits) cells[exit] = 'exit';
-    }
+    // 先保留兩個遠距出口，再分配寶箱與恢復泉。
+    const eligible = cells.flatMap((_, index) =>
+      index !== treasure && Number.isFinite(distances[index]) && distances[index] >= config.minExit
+        ? [index] : []);
+    const edge = eligible.filter(boundary);
+    const fromExit = bfs(map, treasure);
+    const candidates = edge.length ? edge : eligible;
+    candidates.sort((a, b) => fromExit[b] - fromExit[a] || a - b);
+    if (candidates.length) exits.push(candidates[0]);
+    for (const exit of exits) cells[exit] = 'exit';
+
     const open = cells.map((_, index) => index).filter(index =>
       !exits.includes(index) && distances[index] >= 3 && Number.isFinite(distances[index]));
     const place = (pool, kind, count) => {
-      for (let number = 0; number < count; number++) {
+      for (let number = 0; number < count && pool.length; number++) {
         const index = Math.floor(random() * pool.length);
         cells[pool.splice(index, 1)[0]] = kind;
       }
@@ -116,7 +113,7 @@ var Maze = (() => {
       const remote = open.filter(index => distances[index] >= config.minChest &&
         fields.every(field => field[index] >= config.chestFromExit));
       place(remote.length >= config.chests ? remote : open, 'chest', config.chests);
-      // Put scarce water beyond the starting area, near the routes players actually take.
+      // 將少量恢復泉放在遠離起點、靠近主要探索路徑的中段格子。
       const remaining = open.filter(index => cells[index] !== 'chest');
       const midfield = remaining.filter(index => distances[index] >= config.minChest - 2 &&
         fields.every(field => field[index] >= 3));
@@ -125,30 +122,15 @@ var Maze = (() => {
       place(open, 'spring', config.springs);
       place(open, 'chest', config.chests);
     }
-    if (rulesVersion >= 4) {
-      if (rulesVersion < 8) {
-        // Keep exit placement for older saved runs and replays.
-        cells[treasure] = 'exit';
-        const edge = cells.flatMap((cell, index) => Number.isFinite(distances[index]) &&
-          ['ground', 'forest', 'swamp'].includes(cell) && boundary(index) ? [index] : []);
-        while (exits.length < 3 && edge.length) {
-          const fields = exits.map(exit => bfs(map, exit));
-          edge.sort((a, b) => Math.min(...fields.map(field => field[b])) - Math.min(...fields.map(field => field[a])) || a - b);
-          const exit = edge.shift();
-          exits.push(exit);
-          cells[exit] = 'exit';
-        }
-      }
-      const exitFields = exits.map(exit => bfs(map, exit));
-      const shortest = Math.min(...cells.map((cell, index) => cell === 'chest'
-        ? distances[index] + Math.min(...exitFields.map(field => field[index])) : Infinity));
-      return { ...map, exits, shortest };
-    }
-    return { ...map, shortest: distances[map.treasure] };
+
+    const exitFields = exits.map(exit => bfs(map, exit));
+    const shortest = Math.min(...cells.map((cell, index) => cell === 'chest'
+      ? distances[index] + Math.min(...exitFields.map(field => field[index])) : Infinity));
+    return { ...map, exits, shortest };
   }
 
   function cost(map, position, carried = 0) {
-    const difficulty = Rules.difficultyFor(map.difficulty, map.rulesVersion);
+    const difficulty = Rules.difficulties[map.difficulty];
     const terrain = map.cells[position];
     return { stamina: (terrain === 'swamp' ? difficulty.swampCost : difficulty.groundCost) + carried * difficulty.cargoCost,
       courage: terrain === 'forest' ? difficulty.forestCost : 0 };
@@ -160,7 +142,7 @@ var Maze = (() => {
     const ability = Rules.expeditionAbility(state.ticket);
     if (!ability?.terrain || ability.terrain !== map.cells[position] || (ability.emptyOnly && carried)) return need;
 
-    const cargoCost = carried * Rules.difficultyFor(map.difficulty, map.rulesVersion).cargoCost;
+    const cargoCost = carried * Rules.difficulties[map.difficulty].cargoCost;
     const load = ability.resource === 'stamina' ? cargoCost : 0;
     const base = need[ability.resource] - load;
     const saving = ability.saving ?? Math.min(base - 1, Math.ceil(base * ability.fraction));

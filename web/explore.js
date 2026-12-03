@@ -18,7 +18,7 @@ Repository.startPage(() => {
     try { localStorage.setItem(missionKey, missionSelect.value); } catch {}
   });
   function updateDifficultyNote() {
-    const config = Rules.difficultyFor(difficulty.value, Rules.version);
+    const config = Rules.difficulties[difficulty.value];
     const costs = `平地 ${config.groundCost} 體力、沼澤 ${config.swampCost} 體力、森林另扣 ${config.forestCost} 膽量。`;
     const supplies = `${config.springs} 座恢復泉，每座最多補 ${config.springHeal} 體力。`;
     const load = config.cargoCost ? `每箱每步多耗 ${config.cargoCost} 體力。` : '搬寶箱沒有額外消耗。';
@@ -69,7 +69,7 @@ Repository.startPage(() => {
   const directionButtons = directions.map(([direction, label]) =>
     button(label, () => manual(direction), { disabled: true }));
   byId('direction-panel').replaceChildren(remaining, interventionNote, node('div', 'direction-grid', directionButtons));
-  const legend = Object.entries(Rules.terrain).filter(([key]) => key !== 'treasure').map(([key, terrain]) =>
+  const legend = Object.entries(Rules.terrain).map(([key, terrain]) =>
     node('span', 'legend-item', node('i', 'swatch ' + key, terrain.icon), terrain.name));
   byId('legend').replaceChildren(...legend);
 
@@ -196,17 +196,14 @@ Repository.startPage(() => {
       tile.classList.toggle('target-cell', legal.includes(index));
       tile.tabIndex = legal.includes(index) ? 0 : -1;
       tile.setAttribute('role', legal.includes(index) ? 'button' : 'img');
-      const blocked = state.blocked?.position === index && state.steps < state.blocked.until;
-      tile.classList.toggle('blocked-cell', blocked);
       const shrine = index === state.lampSite?.position && !state.claimed.has(index);
       const crossing = index === state.lampSite?.bridge;
       tile.classList.toggle('lantern-site', shrine);
       tile.classList.toggle('bridge-site', crossing);
-      tile.title = blocked ? `路障，剩 ${state.blocked.until - state.steps} 步` :
-        `${Rules.terrain[state.map.cells[index]].name} · ${index % state.map.size + 1}, ${Math.floor(index / state.map.size) + 1}`;
+      tile.title = `${Rules.terrain[state.map.cells[index]].name} · ${index % state.map.size + 1}, ${Math.floor(index / state.map.size) + 1}`;
       if (shrine) tile.title = '螢火遺跡 · ' + tile.title;
       if (crossing) tile.title = (state.map.cells[index] === 'ground' ? '便橋已架好' : '可架便橋') + ' · ' + tile.title;
-      if ((state.map.rulesVersion || state.ticket.rulesVersion >= 13) && !blocked && state.map.cells[index] !== 'wall') {
+      if (state.map.cells[index] !== 'wall') {
         const {stamina, courage, ability} = Maze.stepCost(state, index);
         tile.title += ` · ${stamina} 體力${courage ? `／${courage} 膽量` : ''}`;
         if (ability) tile.title += ` · ${ability}`;
@@ -244,7 +241,7 @@ Repository.startPage(() => {
     const dy = Math.floor(previous / size) - y;
     if (dx) marker.style.setProperty('--trail-facing', dx > 0 ? -1 : 1);
     const terrain = state.map.cells[position];
-    const glides = terrain === 'swamp' && state.ticket.pet.species === 'dragon' && Rules.expeditionAbility(state.ticket);
+    const glides = terrain === 'swamp' && state.ticket.pet.species === 'dragon';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     movement?.cancel();
     if (reducedMotion) {
@@ -295,13 +292,8 @@ Repository.startPage(() => {
     if (!active || playback) return;
     const count = Adventure.guidanceLeft(state);
     const choices = Adventure.options(state);
-    const usesPoints = state.ticket.rulesVersion >= 7;
-    remaining.textContent = usesPoints ? `引導點 ${count} / ${Rules.guidance.total}` : `剩 ${count} 次`;
-    interventionNote.textContent = usesPoints ? '指路一步花 1 點，走完會暫停。引導點整場共用。' : count
-      ? state.ticket.rulesVersion >= 2
-        ? '引導一步後會暫停，並在原位設置 4 步路障。若封路會困住夥伴，會保留出口。'
-        : '這場沿用舊版引導規則。開始新一場可使用路障。'
-      : '本場干涉次數已用完，夥伴仍可自主探索。';
+    remaining.textContent = `引導點 ${count} / ${Rules.guidance.total}`;
+    interventionNote.textContent = '指路一步花 1 點，走完會暫停。引導點整場共用。';
     directions.forEach(([direction, label], index) => {
       const choice = choices.find(candidate => candidate.direction === direction);
       const issue = !choice ? '岩牆或邊界' : choice.issue;
@@ -338,7 +330,7 @@ Repository.startPage(() => {
       meter('體力', UI.formatNumber(state.stamina), pet.maxStamina, 'stamina'),
       meter('膽量', UI.formatNumber(state.courage), pet.maxCourage, 'courage'),
       node('div', 'traits', node('span', 'pill', `耐心 ${Number(state.patience.toFixed(1))} / ${pet.patience}`),
-        node('span', 'pill', `${state.ticket.rulesVersion >= 4 ? '最短搬運' : 'BFS 最少'} ${state.map.shortest} 步`)));
+        node('span', 'pill', `最短搬運 ${state.map.shortest} 步`)));
   }
 
   function renderEncounter() {
@@ -366,18 +358,7 @@ Repository.startPage(() => {
         node('div', 'chest-options',
           keyButton('1', '解下螢火燈 · 3 體力', () => perform(() => Adventure.resolveLantern(state, 'lamp')),
             {className: 'button', disabled: app.busy || state.stamina <= 3}),
-          keyButton('2', `帶走錢袋 · ${Rules.rewardCoins(28, state.ticket.rulesVersion)} 金幣`, () => perform(() => Adventure.resolveLantern(state, 'coins')), {disabled: app.busy}))));
-      return;
-    }
-    if (state?.status === 'active' && state.encounter && !playback) {
-      body.replaceChildren(node('div', 'chest-choice',
-        node('h3', '', '🎁 寶箱裡還有一層暗格！'),
-        node('p', '', '外層比較安全，要不要試著破解暗格？'),
-        node('div', 'chest-options',
-          keyButton('1', '穩拿獎勵｜8 金幣', () => perform(() => Adventure.resolveChest(state, 'safe')), { className: 'button' }),
-          keyButton('2', '冒險破解｜60% 大獎', () => perform(() => Adventure.resolveChest(state, 'risk')), { disabled: state.stamina <= 6 })),
-        node('p', 'fine-print', '破解成功得 18 金幣與 1 個道具；失敗損失 6 體力，沒有寶箱獎勵。至少需要 7 體力。'),
-        node('p', 'muted fine-print', '開箱不消耗干涉次數。做完選擇後，按「繼續」出發。')));
+          keyButton('2', `帶走錢袋 · ${Rules.rewardCoins(28)} 金幣`, () => perform(() => Adventure.resolveLantern(state, 'coins')), {disabled: app.busy}))));
       return;
     }
   }
@@ -385,14 +366,13 @@ Repository.startPage(() => {
   function renderTrailHud(next) {
     byId('trail-hud').hidden = !state;
     const cargo = byId('trail-cargo');
-    cargo.hidden = !state || state.ticket.rulesVersion < 4;
+    cargo.hidden = !state;
     if (!state) return;
     const {pet} = state.ticket;
     const thought = byId('trail-thought');
     thought.hidden = !next;
     if (next) {
-      const shortThought = !next.chosen ? (state.ticket.rulesVersion < 12 ? '走不動了，幫我補給再出發。' :
-        next.shortage ? `${next.returnRisk ? '可能回不去……' : ''}下一格${next.shortage}，需要補給。` :
+      const shortThought = !next.chosen ? (next.shortage ? `${next.returnRisk ? '可能回不去……' : ''}下一格${next.shortage}，需要補給。` :
           '沒有可以前往的目標了。') :
         next.returnRisk ? (next.target.kind === 'spring' ? '可能回不去……先去泉水。' : '可能回不去……我還能往前走。') :
         next.explored ? '換條沒走過的路，目標不變！'
@@ -404,15 +384,12 @@ Repository.startPage(() => {
       thought.replaceChildren(node('span', 'thought-portrait pet-art ' + pet.species), node('span', '', shortThought));
     }
     const meters = statusMeters(pet, state).map(values => meter(...values));
-    if (state.ticket.rulesVersion >= 6) {
-      meters[2].title = `每步消耗 ${Rules.patiencePerStep} 耐心。若決定繼續搜寶，最多考慮 ${Rules.extraChestRange(pet, state.patience)} 步內的下一箱。`;
-    }
+    meters[2].title = `每步消耗 ${Rules.patiencePerStep} 耐心。若決定繼續搜寶，最多考慮 ${Rules.extraChestRange(pet, state.patience)} 步內的下一箱。`;
     byId('trail-resources').replaceChildren(...meters);
     if (!cargo.hidden) {
       const count = state.cargo?.count || 0;
-      const load = count * Rules.difficultyFor(state.map.difficulty, state.map.rulesVersion).cargoCost;
-      const parts = [`攜帶 ${count} 箱${load ? `（每步 +${load} 體力）` : ''}`, `送達 ${state.delivered} 箱`];
-      if (state.ticket.rulesVersion >= 7) parts.unshift(`引導點 ${Adventure.guidanceLeft(state)} / ${Rules.guidance.total}`);
+      const load = count * Rules.difficulties[state.map.difficulty].cargoCost;
+      const parts = [`引導點 ${Adventure.guidanceLeft(state)} / ${Rules.guidance.total}`, `攜帶 ${count} 箱${load ? `（每步 +${load} 體力）` : ''}`, `送達 ${state.delivered} 箱`];
       if (state.cargo?.items.fireflyLamp) parts.push('🏮 螢火燈');
       cargo.textContent = parts.join(' · ');
     }
@@ -426,7 +403,6 @@ Repository.startPage(() => {
     const weights = next.weights.actual.map(value => value.toFixed(2)).join(' / ');
     const base = next.weights.base.map(value => value.toFixed(2)).join(' / ');
     const type = Rules.personalities[state.ticket.pet.personality];
-    const mood = Rules.moods[next.mood.key];
     const table = node('ul', 'candidate-list', directions.map(([direction, label]) => {
       const entry = next.candidates.find(candidate => candidate.direction === direction);
       const note = !entry ? '岩牆或邊界' : entry.issue || (entry === next.chosen ? '預計走這格'
@@ -436,10 +412,7 @@ Repository.startPage(() => {
     const detail = node('details', 'cost-detail', node('summary', '', '下一步的權重與候選方向'),
       node('p', 'decision-reason', next.reason),
       node('p', 'muted fine-print', `距離 / 體力 / 膽量｜原權重 ${base}，本步 ${weights}。`),
-      node('p', 'muted fine-print', state.ticket.rulesVersion >= 12
-        ? `${type.name} · 優先走得完的路；回程可能走不完時先提醒，下一格走不動才會停。`
-        : state.ticket.rulesVersion >= 4 ? `${type.name} · 搬運使用穩定的性格偏好，先確認整段路的資源足夠，再持續前往目標。`
-        : `${type.name} · ${type.text} ${mood.name}情緒倍率 ${mood.weights.join(' / ')}。`),
+      node('p', 'muted fine-print', `${type.name} · 優先走得完的路；回程可能走不完時先提醒，下一格走不動才會停。`),
       node('p', 'muted fine-print', `候選合理且通過冷卻等條件時，改道機率 ${Math.round(next.epsilon * 100)}%。`),
       table);
     detail.open = Boolean(panel.querySelector('.cost-detail')?.open);
@@ -451,7 +424,6 @@ Repository.startPage(() => {
     const stats = [
       ['移動 / BFS 最少', `${log.steps} / ${log.shortest} 步`], ['體力 / 膽量消耗', `${UI.formatNumber(log.spentStamina)} / ${UI.formatNumber(log.spentCourage)}`],
       ['指路', `${log.interventions} 次`],
-      ...(log.attempts ? [['歷史猜測正確率', `${log.correct} / ${log.attempts} · ${UI.accuracy(log.correct, log.attempts)}`]] : []),
       ['隨機改道', `${log.explorations} 次`], ['獎勵', `🪙 ${log.coins} 金幣 · ${log.exp} EXP`], ['取得道具', inventory]
     ];
     let quickActions = null;
@@ -474,7 +446,7 @@ Repository.startPage(() => {
     }
     return [
       node('div', 'section-kicker', playback ? 'REPLAY · 紀錄重播' : saved ? 'EXPEDITION COMPLETE · 已存檔' : 'EXPEDITION COMPLETE · 待存檔'),
-      node('h2', '', log.result === 'success' ? log.ticket?.rulesVersion >= 4 ? '✦ 寶箱送達，安全撤離！' : '✦ 找到寶藏！' : '探索結束'),
+      node('h2', '', log.result === 'success' ? '✦ 寶箱送達，安全撤離！' : '探索結束'),
       node('p', 'muted', `${log.petName} · ${Rules.personalities[log.personality].name} · ${Rules.difficulties[log.difficulty].name}`),
       log.failure ? node('p', 'failure-reason', log.failure) : null,
       node('p', '', log.summary),
@@ -494,28 +466,27 @@ Repository.startPage(() => {
     renderEncounter();
     renderTrailHud(next);
     const behavior = byId('behavior-controls');
-    behavior.hidden = !state || state.ticket.rulesVersion < 4 || state.status !== 'active' || Boolean(playback) || Boolean(state.encounter);
+    behavior.hidden = !state || state.status !== 'active' || Boolean(playback) || Boolean(state.encounter);
     if (!behavior.hidden) {
-      const usesPoints = state.ticket.rulesVersion >= 7;
       const labels = { auto: '自主判斷', collect: '繼續搜寶', exit: '前往出口' };
       const keys = { auto: '0', collect: '1', exit: '2', lantern: '3' };
       if (state.lampSite && !state.claimed.has(state.lampSite.position)) labels.lantern = '前往螢火遺跡';
       behavior.replaceChildren(node('div', 'actions', node('strong', '', `目前：${labels[state.intent]}`),
-        ...Object.entries(labels).map(([intent, label]) => keyButton(keys[intent], intent === 'auto' ? '恢復自主' : usesPoints ? `${label} · 3 點` : label, () => {
+        ...Object.entries(labels).map(([intent, label]) => keyButton(keys[intent], intent === 'auto' ? '恢復自主' : `${label} · 3 點`, () => {
           clock.pause();
           perform(() => Adventure.chooseRoute(state, intent));
         }, { className: state.intent === intent ? 'intent-selected' : '', disabled: app.busy || state.intent === intent || (intent === 'exit' && !state.cargo) ||
-          (usesPoints && intent !== 'auto' && Adventure.guidanceLeft(state) < Rules.guidance.goal) ||
+          (intent !== 'auto' && Adventure.guidanceLeft(state) < Rules.guidance.goal) ||
           (intent === 'lantern' && !next?.lanternReachable) ||
           (intent === 'collect' && !Adventure.canContinue(state)) }))),
-        node('p', 'muted fine-print', usesPoints ? '恢復自主免費，已花的點數不退回。' : '目標指令持續生效。'));
+        node('p', 'muted fine-print', '恢復自主免費，已花的點數不退回。'));
     }
     const contract = state && Adventure.mission(state);
     const missionPanel = byId('mission-progress');
     missionPanel.hidden = !contract;
     if (contract) {
       const mission = Rules.missions[contract.id];
-      const complete = state.ticket.rulesVersion >= 4 ? Boolean(state.deliveryBonus) : state.status === 'success' && contract.complete;
+      const complete = Boolean(state.deliveryBonus);
       const progressText = contract.progress.replace(/\d+\.\d{3,}/g, match => UI.formatNumber(match, 1));
       missionPanel.textContent = `${complete ? '✦ 委託完成' : mission.name} · ${progressText}`;
     }
@@ -535,7 +506,7 @@ Repository.startPage(() => {
     panel.hidden = !state?.lampSite || Boolean(playback) || state.status !== 'active';
     if (panel.hidden) return;
     const {position, bridge, stepsSaved} = state.lampSite;
-    const fromHere = Maze.bfs(Decision.navigationMap(state), state.position)[position];
+    const fromHere = Maze.bfs(state.map, state.position)[position];
     const fromShrine = Maze.bfs(state.map, position);
     const toExit = Math.min(...state.map.exits.map(exit => fromShrine[exit]));
     const distance = state.claimed.has(position) ? '' : `遺跡至少 ${Number.isFinite(fromHere) ? fromHere + ' 步' : '暫時無法抵達'} · 遺跡到最近出口 ${toExit} 步`;
@@ -642,7 +613,6 @@ Repository.startPage(() => {
       if (state.status === 'success') feedback('安全撤離！獎勵正在存入背包。', 'success');
       else if (state.status === 'failure') feedback(state.delivered ? '冒險結束，已送達獎勵保留 50%。' : '這次沒能帶回寶箱，下次再試！', 'failure');
       else if (state.delivered > before.delivered) feedback(`送達成功！累計 ${state.delivered} 箱。決定收手或繼續冒險。`, 'delivery');
-      else if (lastAction === 'chest' && state.actions.length > before.actions) feedback(state.chestOutcome, 'chest');
       else if (state.chests > before.chests) feedback(`找到寶箱！目前攜帶 ${state.cargo?.count || state.chests} 箱。`, 'chest');
       else if (state.springs > before.springs) {
         const courage = Number((state.courage - before.courage).toFixed(2));
@@ -767,13 +737,12 @@ Repository.startPage(() => {
     window.scrollTo({top: 0});
   });
   function pauseIfStuck() {
-    if (playback || state.ticket.rulesVersion < 4 || state.status !== 'active' || state.encounter) return;
+    if (playback || state.status !== 'active' || state.encounter) return;
     const next = Adventure.prepare(state);
     if (next?.chosen) return;
     clock.pause();
-    const reason = state.ticket.rulesVersion < 12 ? '資源不足，已暫停。使用補給，或按「繼續」結束本場。' :
-      next?.shortage ? `下一格${next.shortage}，已暫停。先補給，或按空白鍵結束本場。` :
-        '沒有可前往的目標。按空白鍵結束本場。';
+    const reason = next?.shortage ? `下一格${next.shortage}，已暫停。先補給，或按空白鍵結束本場。` :
+      '沒有可前往的目標。按空白鍵結束本場。';
     feedback(reason, 'pause');
   }
   byId('toggle').addEventListener('click', () => {
@@ -784,7 +753,7 @@ Repository.startPage(() => {
   });
   byId('music-enabled').checked = sound.music;
   for (const option of missionSelect.options) {
-    option.textContent += ` · +${Rules.rewardCoins(Rules.missions[option.value].coins, Rules.version)} 金幣`;
+    option.textContent += ` · +${Rules.rewardCoins(Rules.missions[option.value].coins)} 金幣`;
   }
   byId('effects-enabled').checked = sound.effects;
   byId('sound-volume').value = Math.round(sound.volume * 100);
@@ -875,10 +844,8 @@ Repository.startPage(() => {
     }
     if (state.status !== 'active') void settle();
     else {
-      feedback(state.ticket.rulesVersion < Rules.version
-        ? '已載入舊版探索。按空白鍵繼續。'
-        : '已載入探索進度，按空白鍵繼續。', 'pause');
-      if (state.ticket.rulesVersion >= 12) pauseIfStuck();
+      feedback('已載入探索進度，按空白鍵繼續。', 'pause');
+      pauseIfStuck();
     }
   }).catch(error => UI.message(error.message, true));
 });

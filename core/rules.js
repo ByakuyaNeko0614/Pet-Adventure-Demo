@@ -1,19 +1,18 @@
 'use strict';
 
 var Rules = (() => {
-  const size = 15;
-  const wideSize = 18;
+  const columns = 18;
+  const rows = 8;
   const startingCoins = 24;
   const hatchPrice = hatched => hatched === 0 ? 0 : 36 + (hatched - 1) * 18;
   const incubationSeconds = hatched => hatched === 0 ? 0 : hatched === 1 ? 120 : (hatched - 1) * 300;
   const maxLevel = 12;
   const maxPets = 24;
   const maxItems = 99;
-  const maxInterventions = 3;
+  // 維持與雲端試算表存檔票券相容的版本號。
   const version = 13;
-  const rewardCoins = (amount, rulesVersion) => rulesVersion >= 9 ? Math.floor(amount * .55) : amount;
+  const rewardCoins = amount => Math.floor(amount * .55);
   const exitCount = 2;
-  const minExitDistance = 12;
   const guidance = { total: 5, step: 1, goal: 3 };
   const missions = {
     courier: { name: '限步快遞', text: '在 BFS 最少步數 +8 步內抵達終點', coins: 12, exp: 8 },
@@ -32,44 +31,31 @@ var Rules = (() => {
     dragon: { name: '小龍', icon: '🐲', color: 'lilac', base: [52, 28, 13],
       ability: { name: '低空滑翔', terrain: 'swamp', resource: 'stamina', fraction: 1 / 3, text: '飛越沼澤時，少扣三分之一的地形體力（減免量向上取整）。' } }
   };
-  const expeditionAbility = ticket => ticket.rulesVersion >= 13 ? species[ticket.pet.species]?.ability : undefined;
+  const expeditionAbility = ticket => species[ticket.pet.species]?.ability;
   const rooms = {
     cottage: {name:'暖陽小屋', icon:'☀', price:0, text:'有陽光、木地板和大家熟悉的軟墊。'},
     conservatory: {name:'玻璃花房', icon:'🌿', price:110, text:'陽光透過玻璃，綠葉包圍著寵物的小窩。'},
     loft: {name:'月光閣樓', icon:'☾', price:200, text:'藍紫色的屋頂下，能看到月亮和暖暖的燈。'}
   };
   const personalities = {
-    impatient: { name: '急躁型', text: '重視捷徑，願意多消耗體力。', weights: [2.7, .48, .36], jitter: .10, epsilon: .15, curiosity: .17, threat: .10 },
-    steady: { name: '穩重型', text: '願意繞路以保存體力與膽量。', weights: [1.0, 1.25, 1.10], jitter: .05, epsilon: .03, curiosity: .12, threat: .32 },
-    timid: { name: '膽小型', text: '重視安全，探索時會避開危險地形。', weights: [.9, 1.05, 2.35], jitter: .07, epsilon: .05, curiosity: .09, threat: .70 },
-    adventurous: { name: '冒險型', text: '容易被寶箱吸引，願意嘗試合理的岔路。', weights: [1.65, .69, .65], jitter: .12, epsilon: .20, curiosity: .66, threat: .13 }
+    impatient: { name: '急躁型', text: '重視捷徑，願意多消耗體力。', weights: [2.7, .48, .36], curiosity: .17, threat: .10 },
+    steady: { name: '穩重型', text: '願意繞路以保存體力與膽量。', weights: [1.0, 1.25, 1.10], curiosity: .12, threat: .32 },
+    timid: { name: '膽小型', text: '重視安全，探索時會避開危險地形。', weights: [.9, 1.05, 2.35], curiosity: .09, threat: .70 },
+    adventurous: { name: '冒險型', text: '容易被寶箱吸引，願意嘗試合理的岔路。', weights: [1.65, .69, .65], curiosity: .66, threat: .13 }
   };
   const moods = {
-    normal: { name: '正常', weights: [1, 1, 1], epsilon: 1, curiosity: 0 },
-    curious: { name: '好奇', weights: [1, .90, .89], epsilon: 1.25, curiosity: .23 },
-    nervous: { name: '緊張', weights: [.95, 1.15, 1.48], epsilon: .60, curiosity: -.16 },
-    impulsive: { name: '衝動', weights: [1.22, .86, .86], epsilon: 1.32, curiosity: 0 },
-    tired: { name: '疲憊', weights: [.91, 1.55, 1.14], epsilon: .58, curiosity: -.21 }
+    normal: { name: '正常' },
+    curious: { name: '好奇' },
+    nervous: { name: '緊張' },
+    impulsive: { name: '衝動' },
+    tired: { name: '疲憊' }
   };
   const difficulties = {
-    easy: { name: '簡單', walls: .15, swamp: .10, forest: .12, springs: 4, chests: 5, swampCost: 3, forestCost: 2, limit: 100, coins: 26, exp: 26, prize: 'tonic' },
-    normal: { name: '普通', walls: .25, swamp: .17, forest: .18, springs: 3, chests: 4, swampCost: 4, forestCost: 3, limit: 115, coins: 42, exp: 39, prize: 'treat' },
-    hard: { name: '困難', walls: .33, swamp: .22, forest: .24, springs: 3, chests: 3, swampCost: 5, forestCost: 4, limit: 125, coins: 66, exp: 56, prize: 'badge' },
-    expert: { name: '極限', walls: .33, swamp: .26, forest: .28, springs: 1, chests: 3, swampCost: 10, forestCost: 9, limit: 125, coins: 100, exp: 78, prize: 'badge' }
+    easy: { name: '簡單', walls: .15, swamp: .10, forest: .12, springs: 4, chests: 5, groundCost: 1, swampCost: 3, forestCost: 2, cargoCost: 0, springHeal: 20, minExit: 12, minChest: 3, chestFromExit: 0, limit: 100, coins: 26, exp: 26, prize: 'tonic' },
+    normal: { name: '普通', walls: .25, swamp: .20, forest: .20, springs: 2, chests: 4, groundCost: 1, swampCost: 6, forestCost: 5, cargoCost: 1, springHeal: 12, minExit: 14, minChest: 7, chestFromExit: 3, limit: 115, coins: 42, exp: 39, prize: 'treat' },
+    hard: { name: '困難', walls: .33, swamp: .24, forest: .26, springs: 1, chests: 3, groundCost: 2, swampCost: 8, forestCost: 7, cargoCost: 2, springHeal: 8, minExit: 16, minChest: 9, chestFromExit: 4, limit: 125, coins: 66, exp: 56, prize: 'badge' },
+    expert: { name: '極限', walls: .33, swamp: .26, forest: .28, springs: 1, chests: 3, groundCost: 2, swampCost: 10, forestCost: 9, cargoCost: 3, springHeal: 5, minExit: 17, minChest: 10, chestFromExit: 4, supplyLimit: 1, limit: 125, coins: 100, exp: 78, prize: 'badge' }
   };
-  const expeditionChanges = {
-    normal: {swamp: .20, forest: .20, swampCost: 6, forestCost: 5, springs: 2,
-      groundCost: 1, cargoCost: 1, springHeal: 12, minExit: 14, minChest: 7, chestFromExit: 3},
-    hard: {swamp: .24, forest: .26, swampCost: 8, forestCost: 7, springs: 1,
-      groundCost: 2, cargoCost: 2, springHeal: 8, minExit: 16, minChest: 9, chestFromExit: 4},
-    expert: {groundCost: 2, cargoCost: 3, springHeal: 5, minExit: 17, minChest: 10, chestFromExit: 4, supplyLimit: 1}
-  };
-  const defaults = {groundCost: 1, cargoCost: 0, springHeal: 20, minExit: minExitDistance, minChest: 3, chestFromExit: 0};
-  const legacyDifficulties = Object.fromEntries(Object.entries(difficulties).map(([key, values]) => [key, {...defaults, ...values}]));
-  const expeditionDifficulties = Object.fromEntries(Object.entries(legacyDifficulties).map(([key, values]) =>
-    [key, {...values, ...expeditionChanges[key]}]));
-  const difficultyFor = (key, rulesVersion) => (rulesVersion >= 10 ? expeditionDifficulties : legacyDifficulties)[key];
-  const mapVersion = (key, rulesVersion) => key === 'expert' ? 11 : rulesVersion >= 10 && key !== 'easy' ? 10 : undefined;
   const items = {
     fireflyLamp: { name: '螢火燈', icon: '🏮', type: 'souvenir', text: '在小屋展示的探險紀念。' },
     cushion: { name: '安心餅乾', icon: '🍘', price: 18, type: 'recovery', stat: 'patience', amount: 12, text: '在家恢復 12 點耐心。' },
@@ -90,7 +76,7 @@ var Rules = (() => {
   const directions = { up: '↑ 上', right: '→ 右', down: '↓ 下', left: '← 左' };
   const terrain = {
     exit: { name: '撤離出口', icon: '🚪' },
-    start: { name: '起點', icon: '⚑' }, treasure: { name: '終點寶藏', icon: '👑' },
+    start: { name: '起點', icon: '⚑' },
     ground: { name: '平地', icon: '' }, wall: { name: '岩牆', icon: '' },
     swamp: { name: '沼澤', icon: '≈' }, forest: { name: '森林', icon: '🌲' },
     spring: { name: '恢復泉', icon: '💧' }, chest: { name: '神秘寶箱', icon: '🎁' }
@@ -162,19 +148,17 @@ var Rules = (() => {
     return { current, level, required, misses, chance, blocked };
   }
 
-  function hatch(name, id, seed, time, options = {}) {
+  function hatch(name, id, seed, time) {
     const random = seeded('hatch', seed);
     const type = pick(Object.keys(species), random);
     const personality = pick(Object.keys(personalities), random);
-    const original = species[type].base.map(base => base + Math.floor(random() * 7) - 3);
     const iv = birthIv(seed);
-    const [maxStamina, maxCourage, patience] = options.newborn
-      ? species[type].base.map((base, index) => base + Math.round((iv[Object.keys(ivLabels)[index]] - 30) / 3)) : original;
+    const [maxStamina, maxCourage, patience] = species[type].base.map((base, index) =>
+      base + Math.round((iv[Object.keys(ivLabels)[index]] - 30) / 3));
     const traits = Object.fromEntries(['curiosity', 'riskTolerance', 'stubbornness'].map(key =>
       [key, Math.round((.25 + random() * .50) * 100) / 100]));
     return { id, name: petName(name || '小' + species[type].name.replace(/^小/u, '')), species: type, personality, traits, maxStamina, maxCourage, patience,
-      iv, ...(options.newborn ? { needsName: true } : {}),
-      level: 1, exp: 0, mood: 'normal', createdAt: time, updatedAt: time, hatchSeed: seed };
+      iv, needsName: true, level: 1, exp: 0, mood: 'normal', createdAt: time, updatedAt: time, hatchSeed: seed };
   }
 
   function expNeeded(level) {
@@ -203,7 +187,7 @@ var Rules = (() => {
       patience: clamp(prior.patience + minutes, 0, pet.patience), at: time };
   }
 
-  return { condition, size, wideSize, version, exitCount, minExitDistance, missions, guidance, startingCoins, hatchPrice, incubationSeconds, rewardCoins, maxLevel, maxPets, maxItems, maxInterventions, species, personalities,
+  return { condition, columns, rows, version, exitCount, missions, guidance, startingCoins, hatchPrice, incubationSeconds, rewardCoins, maxLevel, maxPets, maxItems, species, personalities,
     birthIvCap, ivCap, ivLabels, capacityFor, individualValues, trainingOdds, rooms, patiencePerStep, extraChestRange,
-    moods, difficulties, difficultyFor, mapVersion, expeditionAbility, items, directions, terrain, own, clamp, seeded, pick, petName, hatch, expNeeded, gainExp };
+    moods, difficulties, expeditionAbility, items, directions, terrain, own, clamp, seeded, pick, petName, hatch, expNeeded, gainExp };
 })();

@@ -29,28 +29,27 @@ var Adventure = (() => {
   }
 
   function guidanceLeft(state) {
-    return state.ticket.rulesVersion >= 7 ? Rules.guidance.total - state.guidanceSpent
-      : Rules.maxInterventions - state.interventions;
+    return Rules.guidance.total - state.guidanceSpent;
   }
 
   // 用出發時保存的規則版本、地圖種子和寵物狀態重建本場探索。
   function create(ticket) {
-    if (!Number.isInteger(ticket.rulesVersion) || ticket.rulesVersion < 1 || ticket.rulesVersion > Rules.version) {
+    if (ticket.rulesVersion !== Rules.version) {
       throw new Error('此冒險使用不同版本的遊戲規則。');
     }
-    const map = Maze.generate(ticket.mapSeed, ticket.difficulty, ticket.rulesVersion);
-    return { ticket, map, toTreasure: Maze.bfs(map, map.treasure), position: map.start,
-      stamina: ticket.rulesVersion >= 6 ? ticket.pet.condition?.stamina ?? ticket.pet.maxStamina : ticket.pet.maxStamina,
-      courage: ticket.rulesVersion >= 6 ? ticket.pet.condition?.courage ?? ticket.pet.maxCourage : ticket.pet.maxCourage,
+    const map = Maze.generate(ticket.mapSeed, ticket.difficulty);
+    return { ticket, map, position: map.start,
+      stamina: ticket.pet.condition?.stamina ?? ticket.pet.maxStamina,
+      courage: ticket.pet.condition?.courage ?? ticket.pet.maxCourage,
       patience: ticket.pet.condition?.patience ?? ticket.pet.patience, bag: { ...ticket.bag },
       mood: { key: 'normal', remaining: 3 }, recent: [map.start], visited: new Set([map.start]),
-      claimed: new Set(), attempted: new Set(), goal: null, goalUntil: 0, detours: 0,
-      steps: 0, version: 0, stalled: 0, bestDistance: map.shortest, cooldown: 0,
-      pending: null, last: null, status: 'active', failure: '', interventions: 0, blocked: null,
-      guidanceSpent: 0, lampSite: ticket.rulesVersion >= 7 && ticket.mission === 'lantern' ? lampSite(map) : null,
-      encounter: null, chestOutcome: '', chestOutcomeAt: -1,
+      claimed: new Set(), goal: null,
+      steps: 0, version: 0, cooldown: 0,
+      pending: null, last: null, status: 'active', failure: '', interventions: 0,
+      guidanceSpent: 0, lampSite: ticket.mission === 'lantern' ? lampSite(map) : null,
+      encounter: null,
       cargo: null, intent: 'auto', delivered: 0, deliveryBonus: null,
-      attempts: 0, correct: 0, explorations: 0, spentStamina: 0, spentCourage: 0,
+      explorations: 0, spentStamina: 0, spentCourage: 0,
       springs: 0, chests: 0, chestCoins: 0, chestItems: {}, used: {}, actions: [], trace: [], events: [] };
   }
 
@@ -66,19 +65,19 @@ var Adventure = (() => {
     const steps = [];
     if (!next) return { next, steps, ending: '' };
 
-    // Use the same movement and event rules, with the live collections isolated.
+    // 使用同一套移動和事件規則推算後續三步，但隔離集合以免汙染目前狀態。
     const projected = { ...state, visited: new Set(state.visited), claimed: new Set(state.claimed),
-      attempted: new Set(state.attempted), chestItems: { ...state.chestItems }, actions: [], trace: [], events: [] };
+      chestItems: { ...state.chestItems }, actions: [], trace: [], events: [] };
     while (steps.length < 3 && projected.status === 'active' && !projected.encounter) {
       const decision = prepare(projected);
       if (decision.chosen) steps.push(decision.chosen);
       execute(projected, decision);
     }
-    const ending = projected.status === 'success' ? '這段路會抵達終點寶藏。' :
-      projected.encounter && projected.status === 'active' ? (projected.encounter.kind === 'exit'
+    const ending = projected.encounter && projected.status === 'active'
+      ? (projected.encounter.kind === 'exit'
         ? '抵達出口送達寶箱後，會停下來讓你決定收手或繼續。'
-        : projected.encounter.kind === 'lantern' ? '抵達螢火遺跡後會停下，讓你選擇帶走什麼。'
-          : '到寶箱時會停下來，由你決定開箱方式。') : projected.failure;
+        : '抵達螢火遺跡後會停下，讓你選擇帶走什麼。')
+      : projected.failure;
     return { next, steps, ending };
   }
 
@@ -94,7 +93,7 @@ var Adventure = (() => {
 
   function triggerEvent(state) {
     const cell = state.map.cells[state.position];
-    if (state.ticket.rulesVersion >= 4 && cell === 'exit' && state.cargo) {
+    if (cell === 'exit' && state.cargo) {
       state.chestCoins += state.cargo.coins;
       for (const [id, count] of Object.entries(state.cargo.items)) state.chestItems[id] = (state.chestItems[id] || 0) + count;
       const count = state.cargo.count;
@@ -104,7 +103,7 @@ var Adventure = (() => {
       const contract = mission(state);
       if (contract?.complete) {
         const reward = Rules.missions[contract.id];
-        state.deliveryBonus = { ...reward, coins: Rules.rewardCoins(reward.coins, state.ticket.rulesVersion) };
+        state.deliveryBonus = { ...reward, coins: Rules.rewardCoins(reward.coins) };
       }
       state.encounter = { kind: 'exit', position: state.position };
       note(state, `這次送達 ${count} 個寶箱，累計送達 ${state.delivered} 箱！可以帶走獎勵，或冒險繼續尋寶。`);
@@ -119,7 +118,7 @@ var Adventure = (() => {
     state.claimed.add(state.position);
     if (cell === 'spring') {
       state.springs++;
-      const healed = Math.min(Rules.difficultyFor(state.map.difficulty, state.map.rulesVersion).springHeal,
+      const healed = Math.min(Rules.difficulties[state.map.difficulty].springHeal,
         state.ticket.pet.maxStamina - state.stamina);
       state.stamina += healed;
       const ability = Rules.expeditionAbility(state.ticket);
@@ -127,36 +126,17 @@ var Adventure = (() => {
       state.courage += courage;
       note(state, `找到恢復泉，體力 +${healed}${courage ? `，${ability.name}讓膽量 +${courage}` : ''}。`);
     } else {
-      if (state.ticket.rulesVersion >= 4) {
-        const random = Rules.seeded('cargo', state.ticket.eventSeed, state.position);
-        const coins = Rules.rewardCoins(12 + Math.floor(random() * 11), state.ticket.rulesVersion);
-        const items = { ...(state.cargo?.items || {}) };
-        if (random() < .4) {
-          const item = Rules.pick(state.ticket.rulesVersion >= 6 ? chestLoot : ['tonic', 'tea', 'treat', 'badge'], random);
-          items[item] = (items[item] || 0) + 1;
-        }
-        state.cargo = { count: (state.cargo?.count || 0) + 1, coins: (state.cargo?.coins || 0) + coins, items };
-        state.chests++;
-        state.goal = null;
-        note(state, `背起價值 ${coins} 金幣的寶箱，現在帶著 ${state.cargo.count} 箱、共 ${state.cargo.coins} 金幣。依照目前目標繼續行動。`);
-        return cell;
+      const random = Rules.seeded('cargo', state.ticket.eventSeed, state.position);
+      const coins = Rules.rewardCoins(12 + Math.floor(random() * 11));
+      const items = { ...(state.cargo?.items || {}) };
+      if (random() < .4) {
+        const item = Rules.pick(chestLoot, random);
+        items[item] = (items[item] || 0) + 1;
       }
-      if (state.ticket.rulesVersion >= 3) {
-        state.encounter = { position: state.position };
-        note(state, '發現上鎖的寶箱！要穩拿獎勵，還是冒險破解？');
-        return cell;
-      }
+      state.cargo = { count: (state.cargo?.count || 0) + 1, coins: (state.cargo?.coins || 0) + coins, items };
       state.chests++;
-      const random = Rules.seeded('event', state.ticket.eventSeed, state.position);
-      const coins = 4 + Math.floor(random() * 7);
-      state.chestCoins += coins;
-      let text = `打開神秘寶箱，金幣 +${coins}`;
-      if (random() < .55) {
-        const item = Rules.pick(state.ticket.rulesVersion >= 6 ? Object.keys(Rules.items) : ['tonic', 'tea', 'treat', 'badge'], random);
-        state.chestItems[item] = (state.chestItems[item] || 0) + 1;
-        text += `、${Rules.items[item].name} ×1`;
-      }
-      note(state, text + '。');
+      state.goal = null;
+      note(state, `背起價值 ${coins} 金幣的寶箱，現在帶著 ${state.cargo.count} 箱、共 ${state.cargo.coins} 金幣。依照目前目標繼續行動。`);
     }
     return cell;
   }
@@ -170,23 +150,14 @@ var Adventure = (() => {
     state.spentCourage += need.courage;
     state.position = next.position;
     state.steps++;
-    if (state.ticket.rulesVersion >= 6) state.patience = Math.max(0, state.patience - Rules.patiencePerStep);
+    state.patience = Math.max(0, state.patience - Rules.patiencePerStep);
     state.version++;
     state.pending = null;
     state.recent = [...state.recent.slice(-9), next.position];
     state.visited.add(next.position);
-    const distance = state.toTreasure[next.position];
-    state.stalled = distance < state.bestDistance ? 0 : state.stalled + 1;
-    state.bestDistance = Math.min(distance, state.bestDistance);
-    state.cooldown = snapshot?.explored ? (state.ticket.rulesVersion >= 5 ? 2 : state.ticket.rulesVersion >= 2 ? 5 : 2) : Math.max(0, state.cooldown - 1);
+    state.cooldown = snapshot?.explored ? 2 : Math.max(0, state.cooldown - 1);
     if (snapshot) {
-      const goal = snapshot.target;
-      if (state.goal?.position !== goal.position || state.goal?.kind !== goal.kind) {
-        state.goalUntil = state.steps + 6;
-        if (goal.kind === 'chest') state.detours++;
-        if (goal.kind === 'chest' || goal.kind === 'spring') state.attempted.add(goal.position);
-      }
-      state.goal = goal;
+      state.goal = snapshot.target;
       if (snapshot.explored) state.explorations++;
     } else {
       state.goal = null;
@@ -200,32 +171,23 @@ var Adventure = (() => {
     state.trace.push([next.position, next.direction, snapshot?.target.kind || 'manual', snapshot?.target.position ?? null,
       snapshot?.mood.key || previousMood, snapshot?.best?.direction || null, Boolean(snapshot?.explored),
       snapshot?.weights.actual || null]);
-    if (state.ticket.rulesVersion >= 4 && state.encounter?.kind === 'exit') return;
-    if (state.ticket.rulesVersion < 4 && next.position === state.map.treasure) finish(state, true);
-    else if (state.stamina <= 0) finish(state, false, '體力耗盡。');
+    if (state.encounter?.kind === 'exit') return;
+    if (state.stamina <= 0) finish(state, false, '體力耗盡。');
     else if (state.courage <= 0) finish(state, false, '膽量耗盡。');
     else if (state.steps >= Rules.difficulties[state.map.difficulty].limit) finish(state, false, '已達探索步數上限。');
   }
 
-  function execute(state, snapshot, guess = null) {
+  function execute(state, snapshot) {
     if (state.status !== 'active' || !snapshot || snapshot !== state.pending || snapshot.version !== state.version) {
       throw new Error('這一步的決策已失效。');
     }
-    if (guess !== null && (!snapshot.chosen || !options(state).some(next => next.direction === guess && !next.issue))) {
-      throw new Error('請預測一個可通行的方向。');
-    }
     state.pending = null;
-    state.actions.push(guess === null ? ['ai'] : ['predict', guess]);
-    state.last = { ...snapshot, manual: false, guess };
+    state.actions.push(['ai']);
+    state.last = { ...snapshot, manual: false };
     if (!snapshot.chosen) {
       state.trace.push([state.position, null, snapshot.target.kind, snapshot.target.position,
         snapshot.mood.key, null, false, snapshot.weights.actual]);
       return finish(state, false, snapshot.failure);
-    }
-    if (guess !== null) {
-      state.attempts++;
-      if (guess === snapshot.chosen.direction) state.correct++;
-      note(state, guess === snapshot.chosen.direction ? '預測正確！' : `預測落空，實際走向${Rules.directions[snapshot.chosen.direction]}。`, state.steps + 1);
     }
     if (snapshot.explored) note(state, snapshot.reason, state.steps + 1);
     move(state, snapshot.chosen, snapshot);
@@ -233,31 +195,19 @@ var Adventure = (() => {
 
   function options(state) {
     if (state.encounter) return [];
-    return Maze.neighbors(Decision.navigationMap(state), state.position).map(next => ({ ...next, issue: Decision.safety(state, next.position) }));
+    return Maze.neighbors(state.map, state.position).map(next => ({ ...next, issue: Decision.safety(state, next.position) }));
   }
 
   function intervene(state, direction) {
     if (state.status !== 'active' || guidanceLeft(state) < Rules.guidance.step) {
-      throw new Error(state.ticket.rulesVersion >= 7 ? '引導額度不足。' : '無法再進行干涉。');
+      throw new Error('引導額度不足。');
     }
     const next = options(state).find(option => option.direction === direction);
     if (!next || next.issue) throw new Error(next?.issue || '這個方向是岩牆或超出地圖。');
     state.interventions++;
-    if (state.ticket.rulesVersion >= 7) state.guidanceSpent += Rules.guidance.step;
+    state.guidanceSpent += Rules.guidance.step;
     state.actions.push(['manual', direction]);
-    let guidance = '';
-    if (state.ticket.rulesVersion >= 2 && state.ticket.rulesVersion < 7) {
-      const cells = state.map.cells.slice();
-      cells[state.position] = 'wall';
-      const field = Maze.bfs({ ...state.map, cells }, next.position);
-      const reachable = state.ticket.rulesVersion >= 4
-        ? state.map.exits.some(exit => Number.isFinite(field[exit])) && (state.cargo ||
-          state.map.cells.some((cell, index) => cell === 'chest' && !state.claimed.has(index) && Number.isFinite(field[index])))
-        : Number.isFinite(field[state.map.treasure]);
-      state.blocked = reachable ? { position: state.position, until: state.steps + 5 } : null;
-      guidance = state.blocked ? '原位設置路障，接下來 4 步無法通過。' : '這裡需要經過原位才能抵達終點，因此保留回頭路。';
-    }
-    const reason = `玩家引導向${Rules.directions[direction]}移動一格。${guidance}`;
+    const reason = `玩家引導向${Rules.directions[direction]}移動一格。`;
     state.last = { manual: true, reason, chosen: next, candidates: [] };
     note(state, reason, state.steps + 1);
     move(state, next, null);
@@ -285,9 +235,9 @@ var Adventure = (() => {
    */
   function replay(ticket, actions) {
     const state = create(ticket);
-    const maxActions = Rules.difficulties[ticket.difficulty].limit * (ticket.rulesVersion >= 4 ? 10 : 1) + 1 +
-      (ticket.rulesVersion >= 3 ? Rules.difficulties[ticket.difficulty].chests * (ticket.rulesVersion >= 4 ? 3 : 1) : 0)
-      + Object.values(ticket.bag).reduce((total, quantity) => total + quantity, 0);
+    const maxActions = Rules.difficulties[ticket.difficulty].limit * 10 + 1 +
+      Rules.difficulties[ticket.difficulty].chests * 3 +
+      Object.values(ticket.bag).reduce((total, quantity) => total + quantity, 0);
     if (!Array.isArray(actions) || actions.length > maxActions) throw new Error('無效的操作紀錄。');
     for (const action of actions) applyAction(state, action);
     return state;
@@ -297,10 +247,8 @@ var Adventure = (() => {
     if (!Array.isArray(action) || state.status !== 'active') throw new Error('無效的探索操作。');
     const [kind, value] = action;
     if (kind === 'ai' && action.length === 1) execute(state, prepare(state));
-    else if (kind === 'predict' && action.length === 2 && Rules.own(Rules.directions, value)) execute(state, prepare(state), value);
     else if (kind === 'manual' && action.length === 2 && Rules.own(Rules.directions, value)) intervene(state, value);
     else if (kind === 'item' && action.length === 2 && Rules.own(Rules.items, value)) useItem(state, value);
-    else if (kind === 'chest' && action.length === 2) resolveChest(state, value);
     else if (kind === 'exit' && action.length === 2) resolveExit(state, value);
     else if (kind === 'route' && action.length === 2) chooseRoute(state, value);
     else if (kind === 'lantern' && action.length === 2) resolveLantern(state, value);
@@ -310,26 +258,19 @@ var Adventure = (() => {
 
   function result(state, finishedAt) {
     if (state.status === 'active') throw new Error('冒險仍在進行。');
-    const difficulty = Rules.difficulties[state.map.difficulty];
     const success = state.status === 'success';
-    const items = { ...state.chestItems };
-    if (success) items[difficulty.prize] = (items[difficulty.prize] || 0) + 1;
     const pet = state.ticket.pet;
-    const contract = mission(state);
-    const bonus = success && contract?.complete ? Rules.missions[contract.id] : { coins: 0, exp: 0 };
-    const delivery = state.ticket.rulesVersion >= 4 ? bank(state, !success) : null;
+    const delivery = bank(state, !success);
     return {
       id: state.ticket.id, mapId: state.ticket.mapId, petId: pet.id, petName: pet.name, personality: pet.personality,
       result: state.status, failure: state.failure, difficulty: state.map.difficulty, steps: state.steps,
       shortest: state.map.shortest, spentStamina: state.spentStamina, spentCourage: state.spentCourage,
-      interventions: state.interventions, attempts: state.attempts, correct: state.correct, explorations: state.explorations,
-      coins: delivery ? delivery.coins : state.chestCoins + (success ? difficulty.coins : 0) + bonus.coins,
-      exp: delivery ? delivery.exp : (success ? difficulty.exp : Math.min(14, Math.floor(state.steps / 4))) + bonus.exp,
-      items: delivery ? delivery.items : items,
-      summary: delivery ? `搬起 ${state.chests} 個寶箱，送達 ${state.delivered} 個。` +
-        (success ? '已在出口安全收手，領取完整獎勵。' : state.delivered ? '繼續冒險失敗：已送達獎勵保留 50%（各項向下取整），未送達寶箱失去。' : '尚未將寶箱送到出口，沒有帶回獎勵。') :
-        `${pet.name}本次隨機改道 ${state.explorations} 次，主動選擇寶箱目標 ${state.detours} 次，打開 ${state.chests} 個寶箱並使用 ${state.springs} 座泉水。` +
-        (contract ? `委託「${Rules.missions[contract.id].name}」${success && contract.complete ? '完成，額外獲得 ' + bonus.coins + ' 金幣與 ' + bonus.exp + ' EXP' : '未完成'}。` : ''),
+      interventions: state.interventions, attempts: 0, correct: 0, explorations: state.explorations,
+      coins: delivery.coins, exp: delivery.exp, items: delivery.items,
+      summary: `搬起 ${state.chests} 個寶箱，送達 ${state.delivered} 個。` +
+        (success ? '已在出口安全收手，領取完整獎勵。'
+          : state.delivered ? '繼續冒險失敗：已送達獎勵保留 50%（各項向下取整），未送達寶箱失去。'
+          : '尚未將寶箱送到出口，沒有帶回獎勵。'),
       startedAt: state.ticket.startedAt, finishedAt, ticket: state.ticket, actions: state.actions, trace: state.trace
     };
   }
@@ -342,44 +283,13 @@ var Adventure = (() => {
     const courage = Math.ceil(state.ticket.pet.maxCourage * .5);
     const conditions = {
       courier: { complete: state.steps <= limit, progress: `已走 ${state.steps} / ${limit} 步` },
-      collector: { complete: (state.ticket.rulesVersion >= 4 ? state.delivered : state.chests) >= 2,
-        progress: state.ticket.rulesVersion >= 4 ? `已送達 ${state.delivered} / 2 個寶箱` : `已開 ${state.chests} / 2 個寶箱` },
+      collector: { complete: state.delivered >= 2, progress: `已送達 ${state.delivered} / 2 個寶箱` },
       lantern: { complete: Boolean(state.chestItems.fireflyLamp),
         progress: state.chestItems.fireflyLamp ? '螢火燈已送達' : state.cargo?.items.fireflyLamp ? '帶著螢火燈，前往出口' : '尋找地圖上的螢火遺跡' },
       careful: { complete: state.stamina >= stamina && state.courage >= courage,
         progress: `體力 ${state.stamina} / 至少 ${stamina}，膽量 ${state.courage} / 至少 ${courage}` }
     };
     return { id, ...conditions[id] };
-  }
-
-  function resolveChest(state, choice) {
-    if (state.ticket.rulesVersion >= 4 || state.status !== 'active' || !state.encounter || !['safe', 'risk'].includes(choice)) {
-      throw new Error('目前沒有待開啟的寶箱。');
-    }
-    if (choice === 'risk' && state.stamina <= 6) throw new Error('冒險開箱至少需要 7 點體力。');
-    const random = Rules.seeded('chest-choice', state.ticket.eventSeed, state.encounter.position);
-    let outcome = '小心打開外層，獲得 8 金幣。';
-    if (choice === 'safe') state.chestCoins += 8;
-    else if (random() < .6) {
-      const item = Rules.pick(state.ticket.rulesVersion >= 6 ? Object.keys(Rules.items) : ['tonic', 'tea', 'treat', 'badge'], random);
-      state.chestCoins += 18;
-      state.chestItems[item] = (state.chestItems[item] || 0) + 1;
-      outcome = `破解成功！獲得 18 金幣與${Rules.items[item].name} ×1。`;
-      state.mood = { key: 'curious', remaining: 4 };
-    } else {
-      state.stamina -= 6;
-      state.spentStamina += 6;
-      outcome = '觸發小陷阱！損失 6 體力，這個寶箱沒有獎勵。';
-      state.mood = { key: 'nervous', remaining: 3 };
-    }
-    state.chests++;
-    state.encounter = null;
-    state.pending = null;
-    state.version++;
-    state.actions.push(['chest', choice]);
-    state.chestOutcome = outcome;
-    state.chestOutcomeAt = state.steps;
-    note(state, outcome);
   }
 
   function bank(state, reduced = false) {
@@ -395,7 +305,7 @@ var Adventure = (() => {
       items[id] = Math.floor(items[id] * fraction);
       if (!items[id]) delete items[id];
     }
-    return { coins: Math.floor((state.chestCoins + Rules.rewardCoins(difficulty.coins, state.ticket.rulesVersion) +
+    return { coins: Math.floor((state.chestCoins + Rules.rewardCoins(difficulty.coins) +
       (state.deliveryBonus?.coins || 0)) * fraction),
       exp: Math.floor((difficulty.exp + (state.deliveryBonus?.exp || 0)) * fraction), items };
   }
@@ -406,8 +316,9 @@ var Adventure = (() => {
   }
 
   function resolveExit(state, choice) {
-    if (state.ticket.rulesVersion < 4 || state.status !== 'active' || state.encounter?.kind !== 'exit' ||
-        !['cashout', 'continue'].includes(choice)) throw new Error('目前沒有出口抉擇。');
+    if (state.status !== 'active' || state.encounter?.kind !== 'exit' || !['cashout', 'continue'].includes(choice)) {
+      throw new Error('目前沒有出口抉擇。');
+    }
     if (choice === 'continue' && !canContinue(state)) throw new Error('沒有剩餘寶箱或資源不足，請帶走獎勵。');
     state.actions.push(['exit', choice]);
     state.encounter = null;
@@ -420,12 +331,12 @@ var Adventure = (() => {
   }
 
   function chooseRoute(state, choice) {
-    if (state.ticket.rulesVersion < 4 || state.status !== 'active' || state.encounter ||
+    if (state.status !== 'active' || state.encounter ||
         !['auto', 'collect', 'exit', 'lantern'].includes(choice) || choice === state.intent ||
         (choice === 'exit' && !state.cargo)) throw new Error('目前不能變更搬運目標。');
     if (choice === 'lantern' && (!state.lampSite || state.claimed.has(state.lampSite.position))) throw new Error('目前沒有可探索的螢火遺跡。');
     if (choice === 'collect' && !canContinue(state)) throw new Error('沒有剩餘寶箱或資源不足，請前往出口。');
-    if (state.ticket.rulesVersion >= 7 && choice !== 'auto') {
+    if (choice !== 'auto') {
       if (guidanceLeft(state) < Rules.guidance.goal) throw new Error('指定目標需要 3 點引導點。');
       if (choice === 'lantern' && !prepare(state)?.lanternReachable) throw new Error('現有資源無法走到螢火遺跡。');
       state.guidanceSpent += Rules.guidance.goal;
@@ -452,7 +363,7 @@ var Adventure = (() => {
       items.fireflyLamp = 1;
     }
     state.cargo = { count: (state.cargo?.count || 0) + 1,
-      coins: (state.cargo?.coins || 0) + (lamp ? 0 : Rules.rewardCoins(28, state.ticket.rulesVersion)), items };
+      coins: (state.cargo?.coins || 0) + (lamp ? 0 : Rules.rewardCoins(28)), items };
     state.chests++;
     state.claimed.add(state.position);
     state.encounter = null;
@@ -462,7 +373,7 @@ var Adventure = (() => {
     state.version++;
     state.actions.push(['lantern', choice]);
     note(state, lamp ? '解下螢火燈。送到出口後就會成為小屋的紀念品。' :
-      `帶走 ${Rules.rewardCoins(28, state.ticket.rulesVersion)} 金幣的錢袋，送到出口才算入帳。`);
+      `帶走 ${Rules.rewardCoins(28)} 金幣的錢袋，送到出口才算入帳。`);
   }
 
   function canRepairBridge(state) {
@@ -483,5 +394,5 @@ var Adventure = (() => {
     note(state, '花 1 點引導點架起便橋，現在可從標記的格子通過。');
   }
 
-  return { create, prepare, forecast, execute, options, intervene, useItem, replay, applyAction, result, mission, resolveChest, resolveExit, bank, canContinue, chooseRoute, guidanceLeft, resolveLantern, canRepairBridge, repairBridge };
+  return { create, prepare, forecast, execute, options, intervene, useItem, replay, applyAction, result, mission, resolveExit, bank, canContinue, chooseRoute, guidanceLeft, resolveLantern, canRepairBridge, repairBridge };
 })();

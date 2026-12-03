@@ -54,39 +54,9 @@ function initializeGame() {
         sheet.setFrozenRows(1);
       } else {
         const header = sheet.getRange(1, 1, 1, fields.length).getValues()[0];
-        const legacyMaps = name === 'Maps' && header[9] === '' &&
-          JSON.stringify(header.slice(0, 9)) === JSON.stringify(fields.slice(0, 9));
-        if (legacyMaps) sheet.getRange(1, 10).setValue('playerId');
-        else if (JSON.stringify(header) !== JSON.stringify(fields)) throw new Error(name + ' 的欄位與遊戲結構不符。');
+        if (JSON.stringify(header) !== JSON.stringify(fields)) throw new Error(name + ' 的欄位與遊戲結構不符。');
       }
     }
     SpreadsheetApp.flush();
-  });
-}
-
-// Register the destination account first, then run this from the editor.
-function migrateLegacySave() {
-  verifyOwner_();
-  return withGameLock_(() => {
-    const username = PropertiesService.getScriptProperties().getProperty('LEGACY_TARGET_USERNAME');
-    const key = usernameKey_(username);
-    const account = readAccounts_().rows.find(row => row[2] === key);
-    if (!account) throw new Error('請先註冊要接收舊存檔的帳號。');
-    const { id, rows } = readGameRows_();
-    const legacy = playerRows_(rows, 'owner');
-    if (!legacy.Players.length) return '沒有待轉移的舊存檔。';
-    decodeRows_(legacy);
-    const target = account[0];
-    if (Object.values(playerRows_(rows, target)).some(entries => entries.length)) {
-      throw new Error('目標帳號已有遊玩進度。請指定一個尚未開始遊玩的帳號。');
-    }
-    const migrated = Object.fromEntries(Object.entries(rows).map(([table, entries]) => [table, entries.map(row => {
-      if (playerOf_(table, row) !== 'owner') return row;
-      const updated = [...row];
-      updated[PLAYER_COLUMN[table]] = target;
-      return updated;
-    })]));
-    writeGameRows_(id, rows, migrated);
-    return '已轉移舊存檔。';
   });
 }

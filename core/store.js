@@ -90,12 +90,10 @@ var Store = (() => {
     if (input.mission !== undefined && !Rules.own(Rules.missions, input.mission)) throw new Error('無效的探索委託。');
     const mapSeed = seed(input.mapSeed, id);
     const decisionSeed = seed(input.decisionSeed, id + '-ai');
-    const layoutVersion = Rules.mapVersion(input.difficulty, Rules.version);
     const map = data.maps.find(entry => entry.seed === mapSeed && entry.difficulty === input.difficulty &&
-      entry.size === Rules.wideSize && entry.cells.filter(cell => cell === 'exit').length === Rules.exitCount &&
-      (!layoutVersion || entry.rulesVersion === layoutVersion))
+      entry.size === Rules.columns && entry.cells.filter(cell => cell === 'exit').length === Rules.exitCount)
       || addMap(data, makeMap(mapSeed, input.difficulty, id, time));
-    const limit = Rules.difficultyFor(input.difficulty, Rules.version).supplyLimit ?? Rules.maxItems;
+    const limit = Rules.difficulties[input.difficulty].supplyLimit ?? Rules.maxItems;
     const bag = Object.fromEntries(Object.keys(Rules.items)
       .filter(key => Rules.items[key].type === 'adventure' && data.inventory[key])
       .map(key => [key, Math.min(data.inventory[key], limit)]));
@@ -184,7 +182,7 @@ var Store = (() => {
         const egg = data.egg;
         if (!egg || input.id !== egg.id) throw new Error('找不到要孵化的蛋。');
         if (data.hatched > 0 && Date.parse(time) < Date.parse(egg.readyAt)) throw new Error('蛋還需要一點時間。');
-        const pet = Rules.hatch(egg.name, egg.id, egg.id, time, { newborn: true });
+        const pet = Rules.hatch(egg.name, egg.id, egg.id, time);
         data.hatched++;
         data.egg = null;
         data.pets.push(pet);
